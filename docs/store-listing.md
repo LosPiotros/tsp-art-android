@@ -7,27 +7,41 @@ Turn any photo into one continuous line, ready for your pen plotter.
 
 **Full description:**
 TSP Unbroken turns a photo into a single unbroken line – the "travelling salesman" art style –
-and saves it as G-code for a hanging pen plotter (polargraph).
+and saves it as G-code for your pen plotter: a hanging plotter (polargraph) or a flatbed XY plotter.
 
 - One photo, one line: thousands of dots joined into one continuous path
-- Many line styles: flowing, classic, circles, spiral, Hilbert maze, scribble, contour and more
+- 21 line styles: flowing, classic, circles, spiral, Hilbert maze, scribble, contour, silhouette,
+  strong outline and more, with the ones that suit your photo shown first
+- Sign your work: your name or initials written in the same line, under the drawing
+- Colour layers: one line per pen ("black, red, blue"), shown mixed, one G-code file per pen
 - Photo editor: crop, turn, mirror, brightness, contrast, sharpen, and background removal with
   keep / remove brushes
 - Watch it plot: replay the drawing at up to 1000× speed with the plotter's real timing, and zoom
   in on any detail
 - Safe by design: set up your plotter once in "My plotter"; the app never saves G-code that
   leaves your machine's safe area
-- Exactly one G-code file to share – or load it straight into CNCjs on your plotter (Send to plotter)
+- One G-code file to share (one per pen for colour layers) – or load it straight into CNCjs on
+  your plotter (Send to plotter), then follow the plot live in the simulator
+- SVG export for other plotter software (Inkscape, vpype, AxiDraw)
 - Presets and .tspart projects (the same format as the PC tool)
-- Works offline. No account, no ads, no tracking. English and Polish.
+- Works offline. No account, no ads, no tracking. In 8 languages: English, Chinese, Hindi,
+  Spanish, French, Arabic, Portuguese and Polish.
 
 **Category:** Art & Design   **Contains ads:** No   **In-app purchases:** No
 
-**Data safety form:** No data collected, no data shared. Network use: only to the user's own CNCjs address, when they tap Send to plotter.
+**Data safety form:** No data collected, no data shared. Network use: only to the user's own CNCjs address, when they tap Send to plotter or turn on Follow the plotter.
 
 **Screenshots:** docs/main-screen-emulator.png, docs/edit-screen-emulator.png,
 docs/sim-screen-emulator.png, docs/plotter-screen-emulator.png, docs/tablet-emulator.png
 (retake on a real phone before publishing).
 
-**Still needed from the owner:** contact e-mail, a public URL for privacy-policy.md, the app's own
-licence (see THIRD_PARTY_NOTICES.md), 512×512 icon export and a 1024×500 feature graphic.
+**Feature graphic (1024×500):** docs/store/feature-graphic.png
+
+**Content rating questionnaire:** no violence, no user-generated content shared by the app, no
+location, no purchases: expect "Everyone".
+
+**Target audience:** adults and teens with a pen plotter (not designed for children).
+
+**Still needed from the owner:** the signing key (docs/release.md), contact e-mail, a public URL
+for privacy-policy.md (for example the GitHub page of this file), a 512×512 icon export (Android
+Studio: Image Asset → export, or Play Console's icon upload), and screenshots from a real phone.

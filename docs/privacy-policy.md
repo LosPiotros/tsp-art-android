@@ -5,9 +5,11 @@ Last updated: 8 December 2026
 TSP Unbroken turns a photo into a single-line drawing (G-code) for a pen plotter.
 
 **Nothing leaves your phone unless you send it.** The app has no accounts, no ads, no analytics
-and no tracking. It uses the network for one thing only: when you set up "Send to plotter" and
-tap it, it connects to the CNCjs address you typed in (your own plotter's computer) and loads the
-drawing there.
+and no tracking. It uses the network for one thing only: your own plotter. When you set up "Send
+to plotter" and tap it, it connects to the CNCjs address you typed in (your own plotter's
+computer) and loads the drawing there. With "Follow the plotter" turned on in Watch it plot, it
+asks that same address every few seconds how far the plot is; it only reads, it never starts or
+changes a plot.
 
 - **Photos.** You choose a photo with Android's photo picker. The app copies it into its own
   private storage to work on it. It is never uploaded.
