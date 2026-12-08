@@ -29,6 +29,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +89,7 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
           }
         }
       }
+      LinkCard(vm)
       OutlinedButton(onClick = { vm.reset(fields.map { it.key }) }, modifier = Modifier.fillMaxWidth()) {
         Text(tr("Reset plotter values to the defaults"))
       }
@@ -147,3 +156,30 @@ private fun Legend(c: Color, label: String) = Row(verticalAlignment = Alignment.
 }
 
 private fun JSONArray.toDoubles() = List(length()) { getDouble(it) }
+
+/** Where to send drawings: CNCjs on the plotter's Pi. Typed in by the user, kept on the phone. */
+@Composable
+private fun LinkCard(vm: AppViewModel) {
+  var url by rememberSaveable { mutableStateOf(vm.cncUrl) }
+  var secret by rememberSaveable { mutableStateOf(vm.cncSecret) }
+  Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(tr("Send to plotter (CNCjs)").uppercase(), style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary)
+      Hint(tr("Optional. With these, a finished drawing can be loaded straight into CNCjs on the plotter's computer. You still press Start in CNCjs."))
+      OutlinedTextField(url, { url = it }, label = { Text(tr("CNCjs address")) }, singleLine = true,
+        placeholder = { Text("http://polargraph:8000") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(secret, { secret = it }, label = { Text(tr("CNCjs secret")) }, singleLine = true,
+        supportingText = { Text(tr("The \"secret\" line in ~/.cncrc on the plotter's computer.")) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { vm.setLink(url, secret); vm.checkPlotter() },
+          enabled = !vm.linkBusy && url.isNotBlank() && secret.isNotBlank()) { Text(tr("Save and check")) }
+        TextButton(onClick = { url = ""; secret = ""; vm.setLink("", "") }) { Text(tr("Forget")) }
+      }
+      if (vm.linkStatus.isNotEmpty()) Text(vm.linkStatus, style = MaterialTheme.typography.bodyMedium)
+    }
+  }
+}

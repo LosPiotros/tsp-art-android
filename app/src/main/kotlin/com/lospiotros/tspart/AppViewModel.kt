@@ -204,6 +204,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
+  // ---- Send to plotter (CNCjs). Address and secret are typed in by the user and kept only in
+  // the app's private storage on the phone.
+  var cncUrl by mutableStateOf(prefs.getString("cnc_url", "") ?: ""); private set
+  var cncSecret by mutableStateOf(prefs.getString("cnc_secret", "") ?: ""); private set
+  var linkStatus by mutableStateOf(""); private set
+  var linkBusy by mutableStateOf(false); private set
+  val canSend get() = cncUrl.isNotBlank() && cncSecret.isNotBlank()
+
+  fun setLink(url: String, secret: String) {
+    cncUrl = url.trim(); cncSecret = secret.trim(); linkStatus = ""
+    prefs.edit().putString("cnc_url", cncUrl).putString("cnc_secret", cncSecret).apply()
+  }
+
+  fun checkPlotter() = viewModelScope.launch {
+    linkBusy = true; linkStatus = tr("Connecting...")
+    linkStatus = when (val r = engine.plotterStatus(cncUrl, cncSecret)) {
+      is EngineResult.Ok -> {
+        val d = r.data
+        if (!d.optBoolean("connected")) tr("CNCjs answers, but no plotter port is open.")
+        else buildString {
+          append(tr("Connected:")).append(" ").append(d.optString("port")).append(" · ")
+          append(d.optString("machine").ifBlank { "?" })
+          if (!d.isNull("m28")) append(" · \$28 ").append(d.optDouble("m28"))
+          d.optJSONObject("progress")?.let { p ->
+            append("\n").append(tr("Loaded:")).append(" ").append(p.optString("name"))
+              .append(" (").append((100 * p.optDouble("fraction")).toInt()).append(" %, ").append(p.optString("state")).append(")")
+          }
+        }
+      }
+      is EngineResult.Error -> r.message
+      EngineResult.Cancelled -> ""
+    }
+    linkBusy = false
+  }
+
+  fun sendToPlotter() = viewModelScope.launch {
+    if (busy || !canSend) return@launch
+    linkBusy = true; status = tr("Sending to the plotter...")
+    status = when (val r = engine.sendToPlotter(cncUrl, cncSecret, pictureName, settings())) {
+      is EngineResult.Ok -> tr("Loaded in CNCjs:") + " " + r.data.optString("name") + ". " + tr("Start it in CNCjs.")
+      is EngineResult.Error -> r.message
+      EngineResult.Cancelled -> ""
+    }
+    linkBusy = false
+  }
+
   // ---- Plot simulator
   var sim by mutableStateOf<com.lospiotros.tspart.ui.SimData?>(null); private set
 
@@ -296,7 +342,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     status = tr("Opening the picture...")
     pictureName = withContext(Dispatchers.IO) { displayName(uri) } ?: "drawing"
     val file = withContext(Dispatchers.IO) {
-      val f = File(getApplication<Application>().cacheDir, "input")
+      // named after the picture, so a saved project (and its G-code) keeps that name
+      val dir = File(getApplication<Application>().cacheDir, "picked").apply { deleteRecursively(); mkdirs() }
+      val f = File(dir, pictureName.replace(Regex("[^A-Za-z0-9 ._-]"), "_").take(60).ifBlank { "drawing" })
       getApplication<Application>().contentResolver.openInputStream(uri)!!.use { i ->
         f.outputStream().use { i.copyTo(it) }
       }

@@ -109,6 +109,8 @@ def test_project_round_trip(tmp_path):
     d = ok(tspapp.open_project(proj, str(tmp_path)))
     assert d['settings']['stipples'] == 1500 and d['name'] == 'face' and 'info' in d
     assert tspapp._S['prep']['brightness'] == 10
+    ok(tspapp.save_project(proj, s))                 # saved again after reopening
+    assert ok(tspapp.open_project(proj, str(tmp_path)))['name'] == 'face'
     sim = ok(tspapp.simulate(str(tmp_path)))
     a = np.fromfile(sim['bin'], '<f4').reshape(-1, 3)
     assert len(a) == sim['n'] and np.all(np.diff(a[:, 2]) >= 0) and abs(a[-1, 2] - sim['seconds']) < 1e-2
@@ -122,3 +124,71 @@ def test_translations():
     d = ok(tspapp.translations('pl'))
     assert len(d['texts']) > 100 and all(isinstance(v, str) for v in d['texts'].values())
     assert ok(tspapp.translations('en'))['texts'] == {}
+
+
+def _fake_cncjs(status, secret='s3cret'):
+    """A tiny CNCjs stand-in: GET /api/controllers, POST /api/gcode (records what it got)."""
+    import http.server, threading, hmac, hashlib, base64
+    got = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def _auth(self):
+            tok = self.headers.get('Authorization', '')[7:]
+            head, body, sig = tok.split('.')
+            want = base64.urlsafe_b64encode(hmac.new(secret.encode(), f'{head}.{body}'.encode(),
+                                                     hashlib.sha256).digest()).rstrip(b'=').decode()
+            if sig != want:
+                self.send_response(401); self.end_headers(); return False
+            return True
+
+        def do_GET(self):
+            if not self._auth(): return
+            self.send_response(200); self.end_headers()
+            self.wfile.write(json.dumps([status]).encode())
+
+        def do_POST(self):
+            if not self._auth(): return
+            got.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            self.send_response(200); self.end_headers(); self.wfile.write(b'{}')
+
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f'http://127.0.0.1:{srv.server_address[1]}', got
+
+
+def test_send_to_plotter_only_when_safe(tmp_path):
+    yy, xx = np.mgrid[0:200, 0:150]
+    pic = (255 - 200 * np.exp(-((xx - 75) ** 2 + (yy - 100) ** 2) / 3000)).astype(np.uint8)
+    p = tmp_path / 'p.png'; Image.fromarray(pic).save(p)
+    ok(tspapp.open_picture(str(p), str(tmp_path)))
+    s = '{"stipples": 1500, "generations": 3}'
+    ok(tspapp.generate(s, None))
+    m28 = json.loads(tspapp.defaults())['settings']['m28']
+    status = {'port': '/dev/ttyUSB0', 'workflow': {'state': 'idle'},
+              'controller': {'state': {'status': {'activeState': 'Idle'}},
+                             'settings': {'settings': {'$28': str(m28)}}},
+              'sender': {}}
+    srv, url, got = _fake_cncjs(status)
+    try:
+        st = ok(tspapp.plotter_status(url, 's3cret'))
+        assert st['connected'] and st['machine'] == 'Idle' and st['m28'] == m28
+        d = ok(tspapp.send_to_plotter(url, 's3cret', 'cat', s))
+        assert len(got) == 1 and got[0]['port'] == '/dev/ttyUSB0' and got[0]['name'] == d['name']
+        assert got[0]['gcode'].startswith('G21') and 'M2' in got[0]['gcode']
+        for change, word in [({'workflow': {'state': 'running'}}, 'busy'),
+                             ({'controller': {'state': {'status': {'activeState': 'Run'}},
+                                              'settings': {'settings': {}}}}, 'not idle'),
+                             ({'controller': {'state': {'status': {'activeState': 'Idle'}},
+                                              'settings': {'settings': {'$28': str(m28 + 10)}}}}, '$28')]:
+            saved = {k: status[k] for k in change}
+            status.update(change)
+            r = json.loads(tspapp.send_to_plotter(url, 's3cret', 'cat', s))
+            assert r['status'] == 'error' and word in r['message'], r
+            status.update(saved)
+        assert len(got) == 1                         # nothing more was sent
+        r = json.loads(tspapp.plotter_status(url, 'wrong'))
+        assert r['status'] == 'error' and 'secret' in r['message']
+    finally:
+        srv.shutdown()

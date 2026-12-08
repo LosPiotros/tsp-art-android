@@ -146,6 +146,14 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
   var menu by remember { mutableStateOf(false) }
   var presetsOpen by rememberSaveable { mutableStateOf(false) }
   var aboutOpen by rememberSaveable { mutableStateOf(false) }
+  var sendAsk by remember { mutableStateOf(false) }
+  if (sendAsk) AlertDialog(
+    onDismissRequest = { sendAsk = false },
+    title = { Text(tr("Send to plotter?")) },
+    text = { Text(tr("The drawing is loaded into CNCjs, only if the plotter is idle. It does not start: check the pen and paper, then press Start in CNCjs.")) },
+    confirmButton = { TextButton(onClick = { sendAsk = false; vm.sendToPlotter() }) { Text(tr("Send")) } },
+    dismissButton = { TextButton(onClick = { sendAsk = false }) { Text(tr("Cancel")) } },
+  )
   if (aboutOpen) AboutDialog { aboutOpen = false }
   val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
     if (uri != null) vm.saveProject(uri)
@@ -207,7 +215,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
           Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1.1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
               Sheet(vm); photoButtons()
-              vm.info?.let { ResultCard(it) { screen = "sim" } }
+              vm.info?.let { ResultCard(it, vm.canSend && !vm.linkBusy, { sendAsk = true }) { screen = "sim" } }
               Spacer(Modifier.height(8.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -220,7 +228,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             Sheet(vm); photoButtons()
-            vm.info?.let { ResultCard(it) { screen = "sim" } }
+            vm.info?.let { ResultCard(it, vm.canSend && !vm.linkBusy, { sendAsk = true }) { screen = "sim" } }
             SettingsCard(vm)
             Spacer(Modifier.height(8.dp))
           }
@@ -316,7 +324,7 @@ private fun Sheet(vm: AppViewModel) {
 // ---------------------------------------------------------------- results
 
 @Composable
-private fun ResultCard(info: org.json.JSONObject, onWatch: () -> Unit) {
+private fun ResultCard(info: org.json.JSONObject, canSend: Boolean, onSend: () -> Unit, onWatch: () -> Unit) {
   val errors = info.optJSONArray("area_errors")
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -338,6 +346,10 @@ private fun ResultCard(info: org.json.JSONObject, onWatch: () -> Unit) {
         Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
       }
       OutlinedButton(onClick = onWatch, modifier = Modifier.fillMaxWidth()) { Text(tr("Watch it plot · zoom in")) }
+      val errs = info.optJSONArray("area_errors")
+      if (canSend && (errs == null || errs.length() == 0)) {
+        Button(onClick = onSend, modifier = Modifier.fillMaxWidth()) { Text(tr("Send to plotter")) }
+      }
       if (errors != null && errors.length() > 0) {
         Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
           Text(

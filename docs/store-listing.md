@@ -17,13 +17,13 @@ and saves it as G-code for a hanging pen plotter (polargraph).
   in on any detail
 - Safe by design: set up your plotter once in "My plotter"; the app never saves G-code that
   leaves your machine's safe area
-- Exactly one G-code file to share – to your plotter's computer, Drive or e-mail
+- Exactly one G-code file to share – or load it straight into CNCjs on your plotter (Send to plotter)
 - Presets and .tspart projects (the same format as the PC tool)
 - Works offline. No account, no ads, no tracking. English and Polish.
 
 **Category:** Art & Design   **Contains ads:** No   **In-app purchases:** No
 
-**Data safety form:** No data collected, no data shared (the app has no internet permission).
+**Data safety form:** No data collected, no data shared. Network use: only to the user's own CNCjs address, when they tap Send to plotter.
 
 **Screenshots:** docs/main-screen-emulator.png, docs/edit-screen-emulator.png,
 docs/sim-screen-emulator.png, docs/plotter-screen-emulator.png, docs/tablet-emulator.png

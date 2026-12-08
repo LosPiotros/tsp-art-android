@@ -85,9 +85,28 @@ private val APP_PL = mapOf(
   "About" to "O aplikacji",
   "One photo, one continuous line, for your pen plotter." to "Jedno zdjęcie, jedna ciągła linia, dla Twojego plotera.",
   "Privacy" to "Prywatność",
-  "Nothing leaves your phone: the app has no internet access, no account, no ads and no tracking. Photos, drawings and settings stay in the app until you share a file yourself." to
-    "Nic nie opuszcza telefonu: aplikacja nie ma dostępu do internetu, kont, reklam ani śledzenia. Zdjęcia, rysunki i ustawienia zostają w aplikacji, dopóki sam nie udostępnisz pliku.",
+  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app." to
+    "Nic nie opuszcza telefonu, chyba że sam to wyślesz: bez kont, reklam i śledzenia. Aplikacja łączy się z siecią tylko z Twoim ploterem (CNCjs), gdy używasz Wyślij do plotera. Zdjęcia, rysunki i ustawienia zostają w aplikacji.",
   "Open-source software" to "Oprogramowanie open source",
+  "Send to plotter (CNCjs)" to "Wysyłanie do plotera (CNCjs)",
+  "Optional. With these, a finished drawing can be loaded straight into CNCjs on the plotter's computer. You still press Start in CNCjs." to
+    "Opcjonalne. Dzięki temu gotowy rysunek trafi prosto do CNCjs na komputerze plotera. Start nadal naciskasz w CNCjs.",
+  "CNCjs address" to "Adres CNCjs",
+  "CNCjs secret" to "Sekret CNCjs",
+  "The \"secret\" line in ~/.cncrc on the plotter's computer." to "Linia \"secret\" w ~/.cncrc na komputerze plotera.",
+  "Save and check" to "Zapisz i sprawdź",
+  "Forget" to "Zapomnij",
+  "Connecting..." to "Łączenie...",
+  "CNCjs answers, but no plotter port is open." to "CNCjs odpowiada, ale żaden port plotera nie jest otwarty.",
+  "Connected:" to "Połączono:",
+  "Loaded:" to "Wczytany:",
+  "Send to plotter" to "Wyślij do plotera",
+  "Send to plotter?" to "Wysłać do plotera?",
+  "The drawing is loaded into CNCjs, only if the plotter is idle. It does not start: check the pen and paper, then press Start in CNCjs." to
+    "Rysunek zostanie wczytany do CNCjs, tylko jeśli ploter stoi. Nie rusza sam: sprawdź pisak i papier, potem naciśnij Start w CNCjs.",
+  "Sending to the plotter..." to "Wysyłanie do plotera...",
+  "Loaded in CNCjs:" to "Wczytano w CNCjs:",
+  "Start it in CNCjs." to "Uruchom go w CNCjs.",
   // presets
   "No presets yet. Save the current drawing settings under a name." to
     "Brak zapisanych ustawień. Zapisz obecne ustawienia rysunku pod nazwą.",
