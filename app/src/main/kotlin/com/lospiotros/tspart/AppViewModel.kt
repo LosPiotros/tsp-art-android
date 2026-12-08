@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.lospiotros.tspart.engine.CancelToken
 import com.lospiotros.tspart.engine.Engine
 import com.lospiotros.tspart.engine.EngineResult
+import com.lospiotros.tspart.engine.ProgressSink
 import com.lospiotros.tspart.ui.SimData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,6 +60,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         is EngineResult.Ok -> {
           val fa = r.data.getJSONArray("fields")
           store.load(r.data.getJSONObject("defaults"), List(fa.length()) { Field.from(fa.getJSONObject(it)) })
+          (engine.styles() as? EngineResult.Ok)?.data?.getJSONArray("styles")?.let { a ->
+            styles = List(a.length()) { StyleInfo.from(a.getJSONObject(it)) }
+          }
+          history = withContext(Dispatchers.IO) { historyStore.entries() }
           ready = true
           status = tr("Pick a photo.")
           lastProject.takeIf { it.isFile && CrashLog.lastReport == null }?.let { openProjectFile(it, quiet = true) }
@@ -196,6 +201,82 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
+  // ---- Line styles: the list, advice for this photo, and a small preview of each
+  var styles by mutableStateOf(listOf<StyleInfo>()); private set
+  /** Styles that suit the open photo, best first: (key, reason). */
+  var advice by mutableStateOf(listOf<Pair<String, String>>()); private set
+  /** key -> preview PNG (with "?stamp") of the open photo in that style. */
+  var stylePreviews by mutableStateOf(mapOf<String, String>()); private set
+  private var previewsFor = ""
+  private var previewsJob: Job? = null
+  private var previewsCancel: CancelToken? = null
+  private var adviceFor = ""
+
+  val styleKey get() = value("line_style")?.toString() ?: ""
+  fun styleName(key: String) = styles.firstOrNull { it.key == key }?.name ?: key
+
+  private suspend fun refreshAdvice() {
+    val key = picture + prep.toString()
+    if (key == adviceFor) return
+    when (val r = engine.advise()) {
+      is EngineResult.Ok -> {
+        val a = r.data.getJSONArray("styles")
+        advice = List(a.length()) { a.getJSONObject(it).let { o -> o.getString("key") to o.getString("reason") } }
+        adviceFor = key
+      }
+      else -> Unit
+    }
+  }
+
+  /** Make the missing style previews one by one (the style step calls this when it opens). */
+  fun loadStylePreviews() {
+    if (picture == null) return
+    val s = settings().apply { remove("line_style"); remove("stipples") }
+    val key = picture + prep.toString() + s.toString()
+    if (key != previewsFor) { stylePreviews = emptyMap(); previewsFor = key }
+    if (previewsJob?.isActive == true || stylePreviews.size >= styles.size) return
+    val token = CancelToken().also { previewsCancel = it }
+    previewsJob = viewModelScope.launch {
+      for (st in styles) {
+        if (st.key in stylePreviews || token.is_set() || busy) continue
+        val r = engine.stylePreview(st.key, s, token)
+        if (previewsFor != key) return@launch
+        if (r is EngineResult.Ok) stylePreviews = stylePreviews + (st.key to stamped(r.data.getString("png")))
+      }
+    }
+  }
+
+  fun stopStylePreviews() { previewsCancel?.cancel() }
+
+  // ---- The photo on its paper, for the before/after slider
+  var photoOnPaper by mutableStateOf<String?>(null); private set
+
+  /** Dots while Generate places them: x, y pairs as fractions of the paper (null otherwise). */
+  var liveDots by mutableStateOf<FloatArray?>(null); private set
+
+  // ---- History of finished drawings
+  private val historyStore = History(File(app.filesDir, "history"))
+  var history by mutableStateOf(listOf<HistoryEntry>()); private set
+
+  private suspend fun remember(info: JSONObject) {
+    val dir = withContext(Dispatchers.IO) { historyStore.newDir() }
+    if (engine.saveProject(File(dir, "drawing.tspart").absolutePath, settings()) !is EngineResult.Ok) {
+      withContext(Dispatchers.IO) { dir.deleteRecursively() }
+      return
+    }
+    val png = preview?.substringBefore('?')?.let(::File)
+    withContext(Dispatchers.IO) {
+      historyStore.finish(dir, png, pictureName, styleName(styleKey), info.optInt("stipples"), info.optInt("estimated_plot_min"))
+    }
+    history = withContext(Dispatchers.IO) { historyStore.entries() }
+  }
+
+  fun openHistory(e: HistoryEntry) = viewModelScope.launch { if (!busy) openProjectFile(e.project, quiet = false) }
+
+  fun deleteHistory(e: HistoryEntry) = viewModelScope.launch {
+    history = withContext(Dispatchers.IO) { historyStore.delete(e); historyStore.entries() }
+  }
+
   // ---- Plot simulator
   var sim by mutableStateOf<SimData?>(null); private set
 
@@ -282,7 +363,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   private fun clearDrawing() {
-    preview = null; info = null; sim = null
+    preview = null; info = null; sim = null; photoOnPaper = null; advice = emptyList()
     prep = JSONObject(); editView = null; hasMask = false
   }
 
@@ -339,21 +420,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
           EngineResult.Cancelled -> break
         }
       }
-      if (previewCancel === token) previewBusy = false
+      if (previewCancel === token) {
+        (engine.photoOnPaper(settings()) as? EngineResult.Ok)?.let { photoOnPaper = stamped(it.data.getString("png")) }
+        refreshAdvice()
+        previewBusy = false
+      }
     }
   }
 
   fun generate() = viewModelScope.launch {
     if (busy || picture == null) return@launch
-    previewCancel?.cancel()
-    busy = true; progress = 0f; info = null; sim = null
+    previewCancel?.cancel(); previewsCancel?.cancel()
+    busy = true; progress = 0f; info = null; sim = null; liveDots = null
     val token = CancelToken().also { generateCancel = it }
     val t = System.currentTimeMillis()
     GenerateService.start(app, tr("Generating the drawing"), tr("%,d dots").format(stipples))
     val r = try {
-      engine.generate(settings(), { f, text -> progress = f.toFloat(); status = text }, token)
+      engine.generate(settings(), object : ProgressSink {
+        override fun onProgress(fraction: Double, text: String) { progress = fraction.toFloat(); status = text }
+        override fun onDots(path: String, count: Int) {   // on the engine thread; the file is small
+          liveDots = runCatching { readFloats(File(path), count * 2) }.getOrNull()
+        }
+      }, token)
     } finally {   // also when the screen goes away mid-run: stop Python and the notification
       token.cancel()
+      liveDots = null
       GenerateService.stop(app)
       busy = false
     }
@@ -362,6 +453,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         info = r.data.getJSONObject("info")
         r.data.optString("png").takeIf { it.isNotEmpty() }?.let { preview = stamped(it) }
         status = tr("Done in %.0f s.").format((System.currentTimeMillis() - t) / 1000.0)
+        remember(info!!)
       }
       is EngineResult.Error -> status = r.message
       EngineResult.Cancelled -> status = tr("Cancelled.")
@@ -387,6 +479,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Error -> { status = r.message; null }
       EngineResult.Cancelled -> null
     }
+  }
+
+  private fun readFloats(f: File, n: Int): FloatArray {
+    val b = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+    return FloatArray(minOf(n, b.remaining())).also { b.get(it) }
   }
 
   private fun stamped(path: String) = path + "?" + System.nanoTime()   // a new name redraws the image
