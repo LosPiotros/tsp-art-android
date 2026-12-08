@@ -39,7 +39,7 @@ fun AboutDialog(onClose: () -> Unit) {
         Text(tr("One photo, one continuous line, for your pen plotter."), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
         Text(tr("Privacy"), style = MaterialTheme.typography.titleSmall)
-        Text(tr("Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app."),
+        Text(tr("Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter or Follow the plotter. Photos, drawings and settings stay in the app."),
           style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp))
         Text(tr("Open-source software"), style = MaterialTheme.typography.titleSmall)

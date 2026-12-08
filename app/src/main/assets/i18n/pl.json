@@ -161,6 +161,7 @@
  "New photo": "Nowe zdjęcie",
  "No G-code loaded in CNCjs.": "W CNCjs nie wczytano G-code.",
  "No presets yet. Save the current drawing settings under a name.": "Brak zapisanych ustawień. Zapisz obecne ustawienia rysunku pod nazwą.",
+ "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter or Follow the plotter. Photos, drawings and settings stay in the app.": "Nic nie opuszcza telefonu, chyba że sam to wyślesz: bez kont, reklam i śledzenia. Aplikacja łączy się z siecią tylko z Twoim ploterem (CNCjs), gdy używasz Wyślij do plotera lub Śledź ploter. Zdjęcia, rysunki i ustawienia zostają w aplikacji.",
  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app.": "Nic nie opuszcza telefonu, chyba że sam to wyślesz: bez kont, reklam i śledzenia. Aplikacja łączy się z siecią tylko z Twoim ploterem (CNCjs), gdy używasz Wyślij do plotera. Zdjęcia, rysunki i ustawienia zostają w aplikacji.",
  "Off draws the whole photo again.": "Wyłączone rysuje znów całe zdjęcie.",
  "On most plotters Y grows away from you. Turn off if Y = 0 is at the top.": "W większości ploterów Y rośnie od ciebie. Wyłącz, jeśli Y = 0 jest na górze.",

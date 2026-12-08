@@ -182,6 +182,7 @@
  "New photo": "新照片",
  "No G-code loaded in CNCjs.": "CNCjs 中没有载入 G 代码。",
  "No presets yet. Save the current drawing settings under a name.": "还没有预设。用一个名称保存当前的绘图设置。",
+ "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter or Follow the plotter. Photos, drawings and settings stay in the app.": "除非你发送，否则什么都不会离开你的手机：无需账号，没有广告，没有跟踪。只有在你使用“发送到绘图仪”或“跟随绘图仪”时，应用才会联网连接你自己的绘图仪（CNCjs）。照片、图画和设置都保存在应用内。",
  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app.": "除非你发送，否则什么都不会离开你的手机：无需账号，没有广告，没有跟踪。只有在你使用“发送到绘图仪”时，应用才会联网连接你自己的绘图仪（CNCjs）。照片、图画和设置都保存在应用内。",
  "Off": "关",
  "Off draws the whole photo again.": "关闭后重新画整张照片。",
