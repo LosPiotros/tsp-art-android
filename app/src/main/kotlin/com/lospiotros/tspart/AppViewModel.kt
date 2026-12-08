@@ -348,7 +348,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         picture = d.getString("display_png")
         clearDrawing()
         store.replaceAll(d.getJSONObject("settings"), keepPlotter = true)
-        if (d.has("info")) { info = d.getJSONObject("info"); preview = stamped(d.getString("png")) } else changed()
+        if (d.has("info")) {
+          info = d.getJSONObject("info"); preview = stamped(d.getString("png"))
+          (engine.photoOnPaper(settings()) as? EngineResult.Ok)?.let { photoOnPaper = stamped(it.data.getString("png")) }
+          refreshAdvice()
+        } else changed()
         status = if (quiet) tr("Your last drawing.") else tr("Project open.")
       }
       is EngineResult.Error -> if (!quiet) status = r.message
@@ -363,7 +367,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   private fun clearDrawing() {
-    preview = null; info = null; sim = null; photoOnPaper = null; advice = emptyList()
+    preview = null; info = null; sim = null; photoOnPaper = null; advice = emptyList(); adviceFor = ""
     prep = JSONObject(); editView = null; hasMask = false
   }
 

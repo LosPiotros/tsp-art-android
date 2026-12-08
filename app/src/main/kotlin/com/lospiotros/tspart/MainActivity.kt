@@ -285,7 +285,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?, String) -> Unit, shareTex
               .padding(horizontal = 16.dp)) { panel(); Spacer(Modifier.height(16.dp)) }
           },
         ) {
-          Column(Modifier.fillMaxSize().padding(bottom = peek - 16.dp)) {
+          Column(Modifier.fillMaxSize().padding(bottom = peek + 4.dp)) {
             StepBar(step) { step = it }
             Drawing(vm, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp))
           }
@@ -544,12 +544,17 @@ private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, o
   }
 }
 
+/** Unicode left-to-right isolate: keeps "≈ 32 min" in order inside Arabic text. */
+private val LTR_START = Char(0x2066).toString()
+private val LTR_END = Char(0x2069).toString()
+
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {
   Column(modifier) {
     Text(tr(label), style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-    Text(value, style = MaterialTheme.typography.titleMedium.merge(Numbers))
+    // numbers and units stay left to right, also in Arabic
+    Text(LTR_START + value + LTR_END, style = MaterialTheme.typography.titleMedium.merge(Numbers))
   }
 }
 
