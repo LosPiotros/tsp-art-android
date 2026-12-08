@@ -52,6 +52,7 @@ class Engine(private val context: Context) {
   suspend fun openPicture(path: String) = call("open_picture", path, cacheDir())
   suspend fun setEdits(edits: JSONObject) = call("set_edits", edits.toString())
   suspend fun cutOut() = call("cut_out")
+  suspend fun editView() = call("edit_view", cacheDir())
   suspend fun suggest(settings: JSONObject) = call("suggest", settings.toString())
   suspend fun preview(settings: JSONObject, quick: Boolean, cancel: CancelToken?) =
     call("preview", settings.toString(), cacheDir(), if (quick) "quick" else "draft", cancel)

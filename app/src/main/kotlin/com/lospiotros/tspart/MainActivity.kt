@@ -73,6 +73,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.lospiotros.tspart.ui.EditScreen
 import com.lospiotros.tspart.ui.FieldControl
 import com.lospiotros.tspart.ui.Hint
 import com.lospiotros.tspart.ui.Numbers
@@ -122,14 +123,17 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
     if (uri != null) vm.open(uri)
   }
   val pickPhoto = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-  var plotter by rememberSaveable { mutableStateOf(false) }
-  if (plotter) { PlotterScreen(vm) { plotter = false }; return }
+  var screen by rememberSaveable { mutableStateOf("main") }
+  when (screen) {
+    "plotter" -> { PlotterScreen(vm) { screen = "main" }; return }
+    "edit" -> if (vm.picture != null) { EditScreen(vm) { screen = "main" }; return }
+  }
 
   Scaffold(
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text("TSP Unbroken", style = MaterialTheme.typography.titleLarge) },
-        navigationIcon = { TextButton(onClick = { plotter = true }) { Text("My plotter") } },
+        navigationIcon = { TextButton(onClick = { screen = "plotter" }) { Text("My plotter") } },
         actions = {
           if (vm.picture != null) TextButton(onClick = pickPhoto, enabled = !vm.busy) { Text("New photo") }
         },
@@ -145,6 +149,9 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         Sheet(vm)
+        OutlinedButton(onClick = { screen = "edit" }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+          Text("Edit photo: crop, turn, remove background, tone")
+        }
         vm.info?.let { ResultCard(it) }
         SettingsCard(vm)
         Spacer(Modifier.height(8.dp))

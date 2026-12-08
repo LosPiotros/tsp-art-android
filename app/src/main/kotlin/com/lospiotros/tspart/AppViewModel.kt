@@ -120,6 +120,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     board = (engine.board(settings()) as? EngineResult.Ok)?.data
   }
 
+  // ---- Photo editing (crop, turn, mirror, cut-out, tone). Fractions of the turned, uncropped photo.
+  var prep by mutableStateOf(JSONObject()); private set
+  var editView by mutableStateOf<String?>(null); private set    // png path + "?stamp"
+  var editSize by mutableStateOf(1 to 1); private set
+  var hasMask by mutableStateOf(false); private set
+  var editBusy by mutableStateOf(false); private set
+
+  fun refreshEditView() = viewModelScope.launch {
+    editBusy = true
+    when (val r = engine.editView()) {
+      is EngineResult.Ok -> {
+        editView = r.data.getString("png") + "?" + System.nanoTime()
+        editSize = r.data.getInt("w") to r.data.getInt("h")
+        prep = r.data.getJSONObject("prep").also { p -> for (k in pendingEdits.keys()) p.put(k, pendingEdits.get(k)) }
+        hasMask = r.data.getBoolean("has_mask")
+      }
+      is EngineResult.Error -> status = r.message
+      EngineResult.Cancelled -> Unit
+    }
+    editBusy = false
+  }
+
+  private val pendingEdits = JSONObject()
+  private var editJob: Job? = null
+  private var pendingRedraw = false
+
+  /** Photo edits (PREP keys): shown at once, sent to the engine after a short pause. */
+  fun edit(values: JSONObject, redrawPhoto: Boolean = true) {
+    val next = JSONObject(prep.toString())
+    if (values.has("rotate") || values.has("flip")) {   // the engine drops these on a turn
+      for (k in listOf("crop", "box")) next.put(k, JSONObject.NULL)
+      next.put("strokes", org.json.JSONArray()); hasMask = false
+    }
+    for (k in values.keys()) { next.put(k, values.get(k)); pendingEdits.put(k, values.get(k)) }
+    prep = next
+    pendingRedraw = pendingRedraw || redrawPhoto
+    editJob?.cancel()
+    editJob = viewModelScope.launch {
+      delay(250)
+      val send = JSONObject(pendingEdits.toString()); pendingEdits.keys().asSequence().toList().forEach(pendingEdits::remove)
+      val redraw = pendingRedraw; pendingRedraw = false
+      when (val r = engine.setEdits(send)) {
+        is EngineResult.Error -> { status = r.message; return@launch }
+        else -> Unit
+      }
+      if (redraw) refreshEditView()
+      changed()
+    }
+  }
+
+  fun cutOut() = viewModelScope.launch {
+    editBusy = true
+    status = "Finding the subject..."
+    if (pendingEdits.length() > 0) {    // the box may still be on its way
+      editJob?.cancel()
+      val send = JSONObject(pendingEdits.toString()); pendingEdits.keys().asSequence().toList().forEach(pendingEdits::remove)
+      engine.setEdits(send)
+    }
+    when (val r = engine.cutOut()) {
+      is EngineResult.Ok -> { status = "Background found."; edit(JSONObject().put("cutout", true)) }
+      is EngineResult.Error -> { status = r.message; editBusy = false }
+      EngineResult.Cancelled -> editBusy = false
+    }
+  }
+
   /** Copy the picked picture into the app (Python can't read content:// addresses) and open it. */
   fun open(uri: Uri) = viewModelScope.launch {
     status = "Opening the picture..."
@@ -144,6 +209,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     when (val r = engine.openPicture(file.absolutePath)) {
       is EngineResult.Ok -> {
         picture = r.data.getString("display_png"); preview = null; info = null; exported = emptyList()
+        prep = JSONObject(); editView = null; hasMask = false
         status = "Picture open: ${r.data.getInt("w")} x ${r.data.getInt("h")} px."
         changed(delayMs = 0)
       }

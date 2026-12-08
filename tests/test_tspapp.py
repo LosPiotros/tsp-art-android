@@ -77,3 +77,19 @@ def test_board_sketch():
     x0, y0, x1, y1 = b['paper']
     assert b['area'][0] < b['area'][2] and x1 - x0 == 210 and y1 - y0 == 297
     assert abs((x0 + x1) / 2 - b['m28'] / 2) < 1e-6      # paper centred between the motors by default
+
+
+def test_edit_view_and_cut_out(tmp_path):
+    pic = np.full((200, 160, 3), 240, np.uint8); pic[60:140, 50:110] = (40, 60, 160)
+    p = tmp_path / 'c.png'; Image.fromarray(pic).save(p)
+    ok(tspapp.open_picture(str(p), str(tmp_path)))
+    d = ok(tspapp.edit_view(str(tmp_path)))
+    assert (d['w'], d['h']) == (160, 200) and not d['has_mask']
+    ok(tspapp.set_edits(json.dumps({'rotate': 90, 'brightness': 20})))
+    d = ok(tspapp.set_edits(json.dumps({'crop': [0.1, 0.1, 0.9, 0.9], 'box': [0.2, 0.2, 0.8, 0.8],
+                                        'strokes': [['keep', 0.02, [[0.5, 0.5], [0.55, 0.5]]]]})))
+    assert d['prep']['rotate'] == 90 and d['prep']['crop'] == [0.1, 0.1, 0.9, 0.9]
+    ok(tspapp.cut_out())
+    ok(tspapp.set_edits(json.dumps({'cutout': True, 'soft': 30})))
+    d = ok(tspapp.edit_view(str(tmp_path)))
+    assert d['has_mask'] and d['prep']['cutout'] and (d['w'], d['h']) == (200, 160)

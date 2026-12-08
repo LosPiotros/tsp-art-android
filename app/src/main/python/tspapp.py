@@ -197,6 +197,20 @@ def set_edits(edits_json):
 
 
 @_reply
+def edit_view(cache_dir, side=1200):
+    """The turned photo with tone and cut-out applied, NOT cropped (the editor draws the crop
+    frame on it). Fractions in edits refer to this picture."""
+    if _S['photo'] is None:
+        raise ValueError('Open a picture first.')
+    p = {**core_defaults.PREP_DEFAULTS, **_S['prep']}
+    im = core_image.orient(_S['photo'], p['rotate'], p['flip'])
+    g = core_image.prepare(core_image.shrink(im, side), {**p, 'crop': None}, _S['mask'])
+    out = os.path.join(cache_dir, 'edit_view.png')
+    g.save(out)
+    return {'png': out, 'w': g.width, 'h': g.height, 'prep': p, 'has_mask': _S['mask'] is not None}
+
+
+@_reply
 def cut_out():
     """Background removal from the subject box and strokes (OpenCV GrabCut)."""
     p = {**core_defaults.PREP_DEFAULTS, **_S['prep']}
