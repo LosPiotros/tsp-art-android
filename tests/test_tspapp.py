@@ -248,6 +248,13 @@ def _shown_texts():
     for fl in ok(tspapp.fields())['fields']:
         for t in [fl['label'], fl['help']] + [c[1] for c in fl['choices'] or []]:
             found.setdefault(t, 'tspapp.fields')
+    for st in ok(tspapp.styles())['styles']:          # the style cards
+        for t in (st['name'], st['description'], st['group_title']):
+            found.setdefault(t, 'tspapp.styles')
+    import core_advice                                 # the reasons on the recommended card
+    for rules in core_advice.RULES.values():
+        for _, reason in rules:
+            found.setdefault(reason, 'core_advice.RULES')
     import re
     keep = lambda t: any(c.isalpha() for c in t) and not re.fullmatch(r'[A-Z]\d+', t)   # A4 stays A4
     return {t: f for t, f in found.items() if keep(t)}
