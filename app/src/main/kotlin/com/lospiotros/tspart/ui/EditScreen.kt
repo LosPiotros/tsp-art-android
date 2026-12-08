@@ -1,7 +1,6 @@
 package com.lospiotros.tspart.ui
 
 import com.lospiotros.tspart.tr
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -49,7 +48,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -148,8 +146,7 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
 private fun Section(title: String, content: @Composable () -> Unit) {
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
     Column(Modifier.padding(16.dp)) {
-      Text(tr(title).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 6.dp))
+      SectionTitle(title)
       content()
     }
   }
@@ -167,7 +164,7 @@ private fun Rect.json() = norm().let { JSONArray(listOf(it.left.toDouble(), it.t
 @Composable
 private fun PhotoCanvas(vm: AppViewModel, tool: Tool) {
   val path = vm.editView
-  val bmp = remember(path) { path?.substringBefore('?')?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
+  val bmp = rememberBitmap(path)
   val (w, h) = vm.editSize
   val ratio = w.toFloat() / h
   // the gesture being drawn, in fractions

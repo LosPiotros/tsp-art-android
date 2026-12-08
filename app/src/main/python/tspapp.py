@@ -51,9 +51,11 @@ def _throttled(progress, every=0.1):
     return f
 
 
-def _settings(settings_json):
+def _settings(settings_json, validate=True):
+    """The engine defaults with the app's settings on top. With validate, settings the engine
+    rejects raise its own plain-language message."""
     s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
-    problems = core_export.check_settings(s)
+    problems = core_export.check_settings(s) if validate else []
     if problems:
         raise ValueError(' '.join(problems))
     return s
@@ -65,16 +67,6 @@ def _gray():
     p = {**core_defaults.PREP_DEFAULTS, **_S['prep']}
     im = core_image.orient(_S['photo'], p['rotate'], p['flip'])
     return core_image.prepare(im, p, _S['mask'])
-
-
-@_reply
-def defaults():
-    """Engine defaults plus the choices the screen offers (until the engine has E2 fields)."""
-    styles = core_defaults.style_registry.all_styles()
-    return {'settings': core_defaults.DEFAULTS, 'prep': core_defaults.PREP_DEFAULTS,
-            'choices': {'paper': list(core_defaults.PAPERS),
-                        'orientation': ['portrait', 'landscape'],
-                        'line_style': [[st.key, st.label] for st in styles]}}
 
 
 def _f(key, label, group, kind, lo=None, hi=None, step=None, unit='', help='', choices=None, advanced=False):
@@ -172,7 +164,7 @@ def fields():
 def board(settings_json):
     """Machine-coordinate sketch data (mm, 0,0 = left motor, Y down): motors, safe area, home,
     paper rectangle. For the My plotter screen."""
-    s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
+    s = _settings(settings_json, validate=False)
     m = machine.MachineConfig.from_settings(s)
     pw, ph = core_paper.paper_size(s)
     x0, y0 = m.work_to_machine([[s['paper_center_x'] - pw / 2, s['paper_top_y']]])[0]
@@ -184,14 +176,13 @@ def board(settings_json):
 @_reply
 def check(settings_json):
     """The engine's own problems with these settings ([] = fine)."""
-    s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
-    return {'problems': core_export.check_settings(s)}
+    return {'problems': core_export.check_settings(_settings(settings_json, validate=False))}
 
 
 @_reply
 def suggest(settings_json):
     """The engine's dot count for this paper, pen and picture shape."""
-    s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
+    s = _settings(settings_json, validate=False)
     g = _gray()
     return {'stipples': core_paper.suggest_stipples(s, g.width / g.height)}
 
@@ -203,8 +194,7 @@ def open_picture(path, cache_dir, display_side=1600):
     _S.update(path=path, photo=im, prep={}, mask=None, comp=None)
     out = os.path.join(cache_dir, 'display.png')
     core_image.shrink(im, display_side).save(out)
-    faces = core_image.find_faces(im) if not core_image.face_detector_status() else []
-    return {'w': im.width, 'h': im.height, 'display_png': out, 'faces': faces}
+    return {'w': im.width, 'h': im.height, 'display_png': out}
 
 
 @_reply
@@ -302,7 +292,7 @@ def save_project(path, settings_json):
     the original picture, the cut-out and, once generated, the line."""
     if not _S.get('path'):
         raise ValueError('Open a picture first.')
-    s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
+    s = _settings(settings_json, validate=False)
     project_file.save_project(path, s, {**core_defaults.PREP_DEFAULTS, **_S['prep']}, _S['path'],
                               mask=_S['mask'], comp=_S['comp'], comp_prep=_S.get('comp_prep'))
     return {'path': path}
@@ -346,8 +336,8 @@ def open_project(path, cache_dir, display_side=1600):
 
 
 def _gcode(name, settings_json):
-    """(file name, G-code text, info, settings) of the generated line. Refused when the line
-    leaves the machine's safe area, as on the PC."""
+    """(file name, G-code text, info) of the generated line. Refused when the line leaves the
+    machine's safe area, as on the PC."""
     if _S['comp'] is None:
         raise ValueError('Generate the drawing first.')
     s = _settings(settings_json) if settings_json else dict(_S['settings'])
@@ -356,7 +346,7 @@ def _gcode(name, settings_json):
         raise ValueError('No G-code written: ' + ' '.join(pl['info']['area_errors']))
     base = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, _S['comp']['stipples'])
     text = '\n'.join(core_export.gcode_lines(pl['P_work'], s, pl['feeds'])) + '\n'
-    return base + '.gcode', text, pl['info'], s
+    return base + '.gcode', text, pl['info']
 
 
 @_reply
@@ -364,26 +354,42 @@ def export(out_dir, name='', settings_json=None):
     """One file: the G-code, written by the engine's own writer. Refused (error, nothing
     written) when the line leaves the machine's safe area, as on the PC. `name` is the
     picture's name without extension; the engine adds dots and paper."""
-    fname, text, info, _ = _gcode(name, settings_json)
+    fname, text, info = _gcode(name, settings_json)
     path = os.path.join(out_dir, fname)
     core_export.write_text_atomic(path, text)
-    return {'files': {'gcode': path}, 'gcode_refused': False, 'info': info}
+    return {'files': {'gcode': path}, 'info': info}
 
 
 # ------------------------------------------------------------------ the plotter (CNCjs)
-# The address and secret come from the user each call; nothing here stores them.
+# These functions never touch the open picture or drawing (_S), so the app runs them off the
+# engine thread: a slow network does not hold up previews. The address and secret come from
+# the user each call; nothing here stores them.
 BUSY_STATES = ('running', 'paused')
+
+
+def _url(url):
+    """The CNCjs address as typed, made into http(s)://host[:port]. Other schemes are refused."""
+    u = (url or '').strip().rstrip('/')
+    if not u:
+        raise ValueError('Type the CNCjs address first (for example http://polargraph:8000).')
+    if '://' not in u:
+        u = 'http://' + u
+    if not u.lower().startswith(('http://', 'https://')):
+        raise ValueError('The CNCjs address must start with http:// or https://.')
+    return u
 
 
 def _plotter(url, secret, timeout=8.0):
     import cncjs
-    if not url.strip():
-        raise ValueError('Type the CNCjs address first (for example http://polargraph:8000).')
     try:
-        st = cncjs.first_port(cncjs.controllers(url.strip(), secret, timeout=timeout))
+        st = cncjs.first_port(cncjs.controllers(_url(url), secret, timeout=timeout))
     except cncjs.PlotterError as e:
         raise ValueError(str(e))
     return cncjs, st
+
+
+def _machine_state(st):
+    return str((((st.get('controller') or {}).get('state') or {}).get('status') or {}).get('activeState', ''))
 
 
 @_reply
@@ -393,39 +399,43 @@ def plotter_status(url, secret):
     if st is None:
         return {'connected': False}
     g = cncjs.grbl_values(st)
-    pr = cncjs.progress(st)
     return {'connected': True, 'port': st.get('port'),
             'state': str((st.get('workflow') or {}).get('state', '')),
-            'machine': str((((st.get('controller') or {}).get('state') or {}).get('status') or {})
-                           .get('activeState', '')),
-            'm28': g.get(28), 'm29': g.get(29), 'progress': pr}
+            'machine': _machine_state(st), 'm28': g.get(28), 'm29': g.get(29),
+            'progress': cncjs.progress(st)}
 
 
 @_reply
-def send_to_plotter(url, secret, name='', settings_json=None, timeout=60.0):
-    """Load the G-code into CNCjs (POST /api/gcode), ready to start there. Only when the
-    plotter is connected, idle and nothing is running or paused, and GRBL's $28/$29 are the
-    values the drawing was made for. Never starts the plot."""
+def send_to_plotter(url, secret, gcode_path, settings_json=None, timeout=60.0):
+    """Load a G-code file made by export() into CNCjs (POST /api/gcode), ready to start there.
+    Refuses unless it is sure: a port is open, nothing is running or paused, GRBL reports Idle,
+    and GRBL reports $28/$29 equal to the values the drawing was made for. Never starts the plot."""
     import urllib.error
     import urllib.request
-    fname, text, info, s = _gcode(name, settings_json)
+    s = _settings(settings_json, validate=False)
+    with open(gcode_path, encoding='utf-8') as f:
+        text = f.read()
     cncjs, st = _plotter(url, secret)
     if st is None:
         raise ValueError('CNCjs has no plotter connected. Open the port in CNCjs first.')
     state = str((st.get('workflow') or {}).get('state', ''))
     if state in BUSY_STATES:
         raise ValueError(f'The plotter is busy ({state}). Nothing was sent.')
-    active = str((((st.get('controller') or {}).get('state') or {}).get('status') or {}).get('activeState', ''))
-    if active and active != 'Idle':
-        raise ValueError(f'The plotter is not idle ({active}). Nothing was sent.')
+    active = _machine_state(st)
+    if active != 'Idle':
+        raise ValueError(f'The plotter is not idle ({active or "state unknown"}). Nothing was sent.')
     g = cncjs.grbl_values(st)
     for k in (28, 29):
         mine = float(s[f'm{k}'])
-        if k in g and abs(g[k] - mine) > 0.05:
+        if k not in g:
+            raise ValueError(f'CNCjs does not report GRBL ${k}, so it cannot be checked against '
+                             f'My plotter. Nothing was sent.')
+        if abs(g[k] - mine) > 0.05:
             raise ValueError(f'GRBL ${k} is {g[k]:g} but My plotter says {mine:g}. Fix one of them; '
                              f'nothing was sent.')
+    fname = os.path.basename(gcode_path)
     body = json.dumps({'port': st['port'], 'name': fname, 'gcode': text}).encode('utf-8')
-    req = urllib.request.Request(url.strip().rstrip('/') + '/api/gcode', data=body, method='POST',
+    req = urllib.request.Request(_url(url) + '/api/gcode', data=body, method='POST',
                                  headers={'Content-Type': 'application/json',
                                           'Authorization': 'Bearer ' + cncjs.make_token(secret.strip())})
     try:
@@ -435,4 +445,4 @@ def send_to_plotter(url, secret, name='', settings_json=None, timeout=60.0):
         raise ValueError(f'CNCjs did not take the file ({e.code} {e.reason}).')
     except (urllib.error.URLError, OSError) as e:
         raise ValueError(f'Sending failed: {e}')
-    return {'name': fname, 'lines': text.count('\n'), 'port': st['port'], 'info': info}
+    return {'name': fname, 'lines': text.count('\n'), 'port': st['port']}

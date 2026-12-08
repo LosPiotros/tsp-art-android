@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lospiotros.tspart.Field
@@ -79,26 +82,34 @@ private fun SliderField(f: Field, v: Double, enabled: Boolean, onChange: (Any) -
 
 @Composable
 private fun NumberField(f: Field, v: Double, enabled: Boolean, onChange: (Any) -> Unit) {
+  // Typed numbers are applied on Done or when the field is left, not on every key: typing 1500
+  // must not pass through 1, 15 and 150. A number out of range is never applied.
   var text by remember(f.key, v) { mutableStateOf(trimNumber(v)) }
   val parsed = text.replace(',', '.').toDoubleOrNull()
   val bad = parsed == null || (f.min != null && parsed < f.min) || (f.max != null && parsed > f.max)
+  val apply = { if (!bad && parsed != v) onChange(parsed!!) }
+  var focused by remember { mutableStateOf(false) }
   Column(Modifier.padding(vertical = 4.dp)) {
     OutlinedTextField(
       value = text, enabled = enabled, singleLine = true,
-      onValueChange = { t ->
-        text = t
-        t.replace(',', '.').toDoubleOrNull()?.let { x ->
-          if ((f.min == null || x >= f.min) && (f.max == null || x <= f.max)) onChange(x)
-        }
-      },
+      onValueChange = { text = it },
       label = { Text(f.label) },
       suffix = { if (f.unit.isNotEmpty()) Text(f.unit) },
       isError = bad,
       supportingText = {
-        Text(if (bad) tr("Use a number from %s to %s").format(trimNumber(f.min ?: 0.0), trimNumber(f.max ?: 0.0)) else f.help)
+        Text(when {
+          bad -> tr("Use a number from %s to %s").format(trimNumber(f.min ?: 0.0), trimNumber(f.max ?: 0.0)) +
+            " " + tr("In use:") + " " + trimNumber(v)
+          parsed != v -> tr("Press Done to use it.")
+          else -> f.help
+        })
       },
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-      modifier = Modifier.fillMaxWidth(),
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+      keyboardActions = KeyboardActions(onDone = { apply() }),
+      modifier = Modifier.fillMaxWidth().onFocusChanged { s ->
+        if (focused && !s.isFocused) { apply(); if (bad) text = trimNumber(v) }
+        focused = s.isFocused
+      },
     )
   }
 }

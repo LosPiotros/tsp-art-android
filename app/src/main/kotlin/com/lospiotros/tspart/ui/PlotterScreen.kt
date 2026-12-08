@@ -160,12 +160,11 @@ private fun JSONArray.toDoubles() = List(length()) { getDouble(it) }
 /** Where to send drawings: CNCjs on the plotter's Pi. Typed in by the user, kept on the phone. */
 @Composable
 private fun LinkCard(vm: AppViewModel) {
-  var url by rememberSaveable { mutableStateOf(vm.cncUrl) }
-  var secret by rememberSaveable { mutableStateOf(vm.cncSecret) }
+  var url by rememberSaveable { mutableStateOf(vm.link.url) }
+  var secret by rememberSaveable { mutableStateOf(vm.link.secret) }
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(tr("Send to plotter (CNCjs)").uppercase(), style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary)
+      SectionTitle("Send to plotter (CNCjs)")
       Hint(tr("Optional. With these, a finished drawing can be loaded straight into CNCjs on the plotter's computer. You still press Start in CNCjs."))
       OutlinedTextField(url, { url = it }, label = { Text(tr("CNCjs address")) }, singleLine = true,
         placeholder = { Text("http://polargraph:8000") },
@@ -175,11 +174,11 @@ private fun LinkCard(vm: AppViewModel) {
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.setLink(url, secret); vm.checkPlotter() },
-          enabled = !vm.linkBusy && url.isNotBlank() && secret.isNotBlank()) { Text(tr("Save and check")) }
-        TextButton(onClick = { url = ""; secret = ""; vm.setLink("", "") }) { Text(tr("Forget")) }
+        OutlinedButton(onClick = { vm.link.set(url, secret); vm.checkPlotter() },
+          enabled = !vm.link.busy && url.isNotBlank() && secret.isNotBlank()) { Text(tr("Save and check")) }
+        TextButton(onClick = { url = ""; secret = ""; vm.link.set("", "") }) { Text(tr("Forget")) }
       }
-      if (vm.linkStatus.isNotEmpty()) Text(vm.linkStatus, style = MaterialTheme.typography.bodyMedium)
+      if (vm.link.status.isNotEmpty()) Text(vm.link.status, style = MaterialTheme.typography.bodyMedium)
     }
   }
 }

@@ -23,13 +23,13 @@ class GenerateService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
-      NotificationChannel(CHANNEL, "Drawing in progress", NotificationManager.IMPORTANCE_LOW))
+      NotificationChannel(CHANNEL, tr("Drawing in progress"), NotificationManager.IMPORTANCE_LOW))
     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
     val n = NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_menu_edit)
-      .setContentTitle("Generating the drawing")
-      .setContentText(intent?.getStringExtra(EXTRA_TEXT) ?: "Placing dots and finding the line")
+      .setContentTitle(intent?.getStringExtra(EXTRA_TITLE) ?: tr("Generating the drawing"))
+      .setContentText(intent?.getStringExtra(EXTRA_TEXT) ?: tr("Placing dots and finding the line"))
       .setOngoing(true).setContentIntent(open).build()
     ServiceCompat.startForeground(this, 1, n,
       if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
@@ -38,10 +38,12 @@ class GenerateService : Service() {
 
   companion object {
     private const val CHANNEL = "generate"
+    private const val EXTRA_TITLE = "title"
     private const val EXTRA_TEXT = "text"
 
-    fun start(context: Context, text: String) {
-      context.startForegroundService(Intent(context, GenerateService::class.java).putExtra(EXTRA_TEXT, text))
+    fun start(context: Context, title: String, text: String) {
+      context.startForegroundService(Intent(context, GenerateService::class.java)
+        .putExtra(EXTRA_TITLE, title).putExtra(EXTRA_TEXT, text))
     }
 
     fun stop(context: Context) {

@@ -46,10 +46,7 @@ def test_errors_and_cancel(tmp_path):
     assert json.loads(tspapp.generate('{"stipples": 2000}', None, C()))['status'] == 'cancelled'
 
 
-def test_defaults_and_suggest(tmp_path):
-    d = ok(tspapp.defaults())
-    assert d['settings']['stipples'] > 0 and 'A4' in d['choices']['paper']
-    assert ['flowing', d['choices']['line_style'][0][1]] in d['choices']['line_style'] or d['choices']['line_style']
+def test_suggest(tmp_path):
     Image.fromarray(np.full((400, 300), 120, np.uint8)).save(tmp_path / 's.png')
     ok(tspapp.open_picture(str(tmp_path / 's.png'), str(tmp_path)))
     a4 = ok(tspapp.suggest('{"paper": "A4"}'))['stipples']
@@ -165,30 +162,37 @@ def test_send_to_plotter_only_when_safe(tmp_path):
     ok(tspapp.open_picture(str(p), str(tmp_path)))
     s = '{"stipples": 1500, "generations": 3}'
     ok(tspapp.generate(s, None))
-    m28 = json.loads(tspapp.defaults())['settings']['m28']
-    status = {'port': '/dev/ttyUSB0', 'workflow': {'state': 'idle'},
-              'controller': {'state': {'status': {'activeState': 'Idle'}},
-                             'settings': {'settings': {'$28': str(m28)}}},
-              'sender': {}}
+    gcode = ok(tspapp.export(str(tmp_path), 'cat', s))['files']['gcode']
+    d = ok(tspapp.fields())['defaults']
+    m28, m29 = d['m28'], d['m29']
+    grbl = {'$28': str(m28), '$29': str(m29)}
+    idle = {'state': {'status': {'activeState': 'Idle'}}, 'settings': {'settings': grbl}}
+    status = {'port': '/dev/ttyUSB0', 'workflow': {'state': 'idle'}, 'controller': idle, 'sender': {}}
     srv, url, got = _fake_cncjs(status)
     try:
         st = ok(tspapp.plotter_status(url, 's3cret'))
         assert st['connected'] and st['machine'] == 'Idle' and st['m28'] == m28
-        d = ok(tspapp.send_to_plotter(url, 's3cret', 'cat', s))
-        assert len(got) == 1 and got[0]['port'] == '/dev/ttyUSB0' and got[0]['name'] == d['name']
+        ok(tspapp.plotter_status(url.replace('http://', ''), 's3cret'))      # scheme added
+        d = ok(tspapp.send_to_plotter(url, 's3cret', gcode, s))
+        assert len(got) == 1 and got[0]['port'] == '/dev/ttyUSB0' and got[0]['name'] == d['name'] == 'cat_tsp2k_A4.gcode'
         assert got[0]['gcode'].startswith('G21') and 'M2' in got[0]['gcode']
+        def ctl(active, settings):
+            return {'controller': {'state': {'status': {'activeState': active}} if active else {},
+                                   'settings': {'settings': settings}}}
         for change, word in [({'workflow': {'state': 'running'}}, 'busy'),
-                             ({'controller': {'state': {'status': {'activeState': 'Run'}},
-                                              'settings': {'settings': {}}}}, 'not idle'),
-                             ({'controller': {'state': {'status': {'activeState': 'Idle'}},
-                                              'settings': {'settings': {'$28': str(m28 + 10)}}}}, '$28')]:
+                             (ctl('Run', grbl), 'not idle'),
+                             (ctl('', grbl), 'state unknown'),
+                             (ctl('Idle', {**grbl, '$28': str(m28 + 10)}), '$28'),
+                             (ctl('Idle', {'$28': str(m28)}), '$29')]:
             saved = {k: status[k] for k in change}
             status.update(change)
-            r = json.loads(tspapp.send_to_plotter(url, 's3cret', 'cat', s))
+            r = json.loads(tspapp.send_to_plotter(url, 's3cret', gcode, s))
             assert r['status'] == 'error' and word in r['message'], r
             status.update(saved)
         assert len(got) == 1                         # nothing more was sent
         r = json.loads(tspapp.plotter_status(url, 'wrong'))
         assert r['status'] == 'error' and 'secret' in r['message']
+        r = json.loads(tspapp.plotter_status('file:///etc/passwd', 's3cret'))
+        assert r['status'] == 'error' and 'http' in r['message']
     finally:
         srv.shutdown()

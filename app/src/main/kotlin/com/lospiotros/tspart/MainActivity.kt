@@ -1,7 +1,6 @@
 package com.lospiotros.tspart
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,7 +10,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -74,12 +72,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import org.json.JSONObject
 import com.lospiotros.tspart.ui.AboutDialog
 import com.lospiotros.tspart.ui.EditScreen
 import com.lospiotros.tspart.ui.FieldControl
@@ -87,7 +87,9 @@ import com.lospiotros.tspart.ui.Hint
 import com.lospiotros.tspart.ui.Numbers
 import com.lospiotros.tspart.ui.PlotterScreen
 import com.lospiotros.tspart.ui.PresetsDialog
+import com.lospiotros.tspart.ui.SectionTitle
 import com.lospiotros.tspart.ui.SimScreen
+import com.lospiotros.tspart.ui.rememberBitmap
 import com.lospiotros.tspart.ui.visible
 import com.lospiotros.tspart.ui.TspTheme
 import kotlinx.coroutines.launch
@@ -108,15 +110,14 @@ class MainActivity : ComponentActivity() {
       checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
       requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     }
-    val smoke = intent.getIntExtra("smoke", 0)
-    if (BuildConfig.DEBUG && smoke > 0 && savedInstanceState == null) vm.smoke(smoke, intent.getIntExtra("cancel_ms", 0).toLong())
+    if (savedInstanceState == null) DebugTools.onStart(vm, intent)
   }
 
   override fun onStop() { super.onStop(); vm.autosave() }
 
   private fun shareText(text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-      .putExtra(Intent.EXTRA_SUBJECT, "TSP Unbroken error report")
+      .putExtra(Intent.EXTRA_SUBJECT, tr("TSP Unbroken error report"))
     startActivity(Intent.createChooser(send, tr("Share report")))
   }
 
@@ -142,7 +143,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
     if (uri != null) vm.open(uri)
   }
   val pickPhoto = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-  var screen by rememberSaveable { mutableStateOf("main") }
+  var screen by rememberSaveable { mutableStateOf(Screen.Main) }
   var menu by remember { mutableStateOf(false) }
   var presetsOpen by rememberSaveable { mutableStateOf(false) }
   var aboutOpen by rememberSaveable { mutableStateOf(false) }
@@ -172,17 +173,19 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
       dismissButton = { TextButton(onClick = { CrashLog.dismiss(); crash = null }) { Text(tr("Close")) } },
     )
   }
+  val back = { screen = Screen.Main }
   when (screen) {
-    "plotter" -> { PlotterScreen(vm) { screen = "main" }; return }
-    "edit" -> if (vm.picture != null) { EditScreen(vm) { screen = "main" }; return }
-    "sim" -> if (vm.info != null) { SimScreen(vm) { screen = "main" }; return }
+    Screen.Main -> Unit
+    Screen.Plotter -> { PlotterScreen(vm, back); return }
+    Screen.Edit -> if (vm.picture != null) { EditScreen(vm, back); return }
+    Screen.Sim -> if (vm.info != null) { SimScreen(vm, back); return }
   }
 
   Scaffold(
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text("TSP Unbroken", style = MaterialTheme.typography.titleLarge, maxLines = 1) },
-        navigationIcon = { TextButton(onClick = { screen = "plotter" }) { Text(tr("My plotter")) } },
+        navigationIcon = { TextButton(onClick = { screen = Screen.Plotter }) { Text(tr("My plotter")) } },
         actions = {
           Box {
             IconButton(onClick = { menu = true }, enabled = vm.ready && !vm.busy,
@@ -198,7 +201,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
         },
       )
     },
-    bottomBar = { if (vm.picture != null) ActionBar(vm) { scope.launch { share(vm.export().firstOrNull()) } } },
+    bottomBar = { if (vm.picture != null) ActionBar(vm) { scope.launch { share(vm.export()) } } },
   ) { inner ->
     if (vm.picture == null) {
       EmptyState(Modifier.padding(inner), vm.ready, vm.status, pickPhoto)
@@ -206,7 +209,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
       val photoButtons = @Composable {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           OutlinedButton(onClick = pickPhoto, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text(tr("New photo")) }
-          OutlinedButton(onClick = { screen = "edit" }, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text(tr("Edit photo")) }
+          OutlinedButton(onClick = { screen = Screen.Edit }, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text(tr("Edit photo")) }
         }
       }
       BoxWithConstraints(Modifier.padding(inner).fillMaxSize()) {
@@ -215,7 +218,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
           Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1.1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
               Sheet(vm); photoButtons()
-              vm.info?.let { ResultCard(it, vm.canSend && !vm.linkBusy, { sendAsk = true }) { screen = "sim" } }
+              vm.info?.let { ResultCard(it, vm.link.isSet && !vm.link.busy, { sendAsk = true }) { screen = Screen.Sim } }
               Spacer(Modifier.height(8.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -228,7 +231,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             Sheet(vm); photoButtons()
-            vm.info?.let { ResultCard(it, vm.canSend && !vm.linkBusy, { sendAsk = true }) { screen = "sim" } }
+            vm.info?.let { ResultCard(it, vm.link.isSet && !vm.link.busy, { sendAsk = true }) { screen = Screen.Sim } }
             SettingsCard(vm)
             Spacer(Modifier.height(8.dp))
           }
@@ -294,8 +297,8 @@ private fun Sheet(vm: AppViewModel) {
   var showPhoto by rememberSaveable { mutableStateOf(false) }
   val path = if (showPhoto || vm.preview == null) vm.picture else vm.preview
   Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-    Crossfade(targetState = path, label = "sheet") { p ->
-      val bmp = remember(p) { p?.substringBefore('?')?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
+    run {
+      val bmp = rememberBitmap(path)
       val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.707f
       Box(
         Modifier.fillMaxWidth(0.92f).aspectRatio(ratio)
@@ -324,7 +327,7 @@ private fun Sheet(vm: AppViewModel) {
 // ---------------------------------------------------------------- results
 
 @Composable
-private fun ResultCard(info: org.json.JSONObject, canSend: Boolean, onSend: () -> Unit, onWatch: () -> Unit) {
+private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, onWatch: () -> Unit) {
   val errors = info.optJSONArray("area_errors")
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -346,8 +349,7 @@ private fun ResultCard(info: org.json.JSONObject, canSend: Boolean, onSend: () -
         Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
       }
       OutlinedButton(onClick = onWatch, modifier = Modifier.fillMaxWidth()) { Text(tr("Watch it plot · zoom in")) }
-      val errs = info.optJSONArray("area_errors")
-      if (canSend && (errs == null || errs.length() == 0)) {
+      if (canSend && (errors == null || errors.length() == 0)) {
         Button(onClick = onSend, modifier = Modifier.fillMaxWidth()) { Text(tr("Send to plotter")) }
       }
       if (errors != null && errors.length() > 0) {
@@ -406,8 +408,7 @@ private fun SettingsCard(vm: AppViewModel) {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
   Column(Modifier.padding(vertical = 8.dp)) {
-    Text(tr(title).uppercase(), style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 6.dp))
+    SectionTitle(title)
     content()
   }
 }
@@ -430,8 +431,10 @@ private fun ActionBar(vm: AppViewModel, onShare: () -> Unit) {
         }
       }
       if (!vm.busy && vm.status.isNotBlank()) {
+        var whole by remember(vm.status) { mutableStateOf(false) }
         Text(vm.status, style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+          color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (whole) Int.MAX_VALUE else 2,
+          overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { whole = !whole })
         Spacer(Modifier.height(10.dp))
       }
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -440,7 +443,7 @@ private fun ActionBar(vm: AppViewModel, onShare: () -> Unit) {
             Text(tr("Cancel"))
           }
           vm.info != null -> {
-            OutlinedButton(onClick = { vm.generate() }, modifier = Modifier.weight(1f).height(52.dp)) { Text(tr("Redraw")) }
+            OutlinedButton(onClick = { vm.generate() }, modifier = Modifier.weight(1f).height(52.dp)) { Text(tr("Generate again")) }
             Button(onClick = onShare, modifier = Modifier.weight(1.4f).height(52.dp),
               enabled = (vm.info?.optJSONArray("area_errors")?.length() ?: 0) == 0) { Text(tr("Share G-code")) }
           }
@@ -452,3 +455,6 @@ private fun ActionBar(vm: AppViewModel, onShare: () -> Unit) {
     }
   }
 }
+
+/** The screens of the app (the main screen holds everything else). */
+private enum class Screen { Main, Plotter, Edit, Sim }

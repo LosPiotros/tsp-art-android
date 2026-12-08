@@ -4,6 +4,8 @@ import android.content.Context
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -33,8 +35,8 @@ sealed interface EngineResult {
 
 /**
  * The app's only way into the Python engine (app/src/main/python/tspapp.py).
- * All calls run one at a time on a single thread, because the engine keeps the open
- * picture and the last drawing between calls. Settings travel as the engine's own JSON;
+ * Calls run one at a time on a single thread, because the engine keeps the open picture and
+ * the last drawing between calls (the network calls to CNCjs are the exception, see below). Settings travel as the engine's own JSON;
  * Kotlin never holds a default or a machine value.
  */
 class Engine(private val context: Context) {
@@ -42,10 +44,6 @@ class Engine(private val context: Context) {
     Executors.newSingleThreadExecutor { r -> Thread(r, "engine") }.asCoroutineDispatcher()
   private var module: PyObject? = null
 
-  /** Call at app start so the first real call does not wait for Python. */
-  suspend fun warmUp() = withContext(thread) { mod(); Unit }
-
-  suspend fun defaults() = call("defaults")
   suspend fun fields() = call("fields")
   suspend fun translations(lang: String) = call("translations", lang)
   suspend fun board(settings: JSONObject) = call("board", settings.toString())
@@ -54,9 +52,11 @@ class Engine(private val context: Context) {
   suspend fun setEdits(edits: JSONObject) = call("set_edits", edits.toString())
   suspend fun cutOut() = call("cut_out")
   suspend fun editView() = call("edit_view", cacheDir())
-  suspend fun plotterStatus(url: String, secret: String) = call("plotter_status", url, secret)
-  suspend fun sendToPlotter(url: String, secret: String, name: String, settings: JSONObject) =
-    call("send_to_plotter", url, secret, name, settings.toString())
+  // Network calls: they never touch the open drawing, so they run beside the engine thread
+  // and a slow CNCjs does not hold up previews.
+  suspend fun plotterStatus(url: String, secret: String) = call("plotter_status", url, secret, on = Dispatchers.IO)
+  suspend fun sendToPlotter(url: String, secret: String, gcodePath: String, settings: JSONObject) =
+    call("send_to_plotter", url, secret, gcodePath, settings.toString(), on = Dispatchers.IO)
   suspend fun simulate() = call("simulate", cacheDir())
   suspend fun saveProject(path: String, settings: JSONObject) = call("save_project", path, settings.toString())
   suspend fun openProject(path: String) = call("open_project", path, cacheDir())
@@ -70,12 +70,12 @@ class Engine(private val context: Context) {
 
   private fun cacheDir() = context.cacheDir.absolutePath
 
-  private fun mod(): PyObject = module ?: run {
+  @Synchronized private fun mod(): PyObject = module ?: run {
     if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
     Python.getInstance().getModule("tspapp").also { module = it }
   }
 
-  private suspend fun call(name: String, vararg args: Any?): EngineResult = withContext(thread) {
+  private suspend fun call(name: String, vararg args: Any?, on: CoroutineDispatcher = thread): EngineResult = withContext(on) {
     val json = try {
       JSONObject(mod().callAttr(name, *args).toString())
     } catch (e: Throwable) {     // only if the facade itself breaks; it normally answers in JSON
