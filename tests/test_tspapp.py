@@ -80,6 +80,18 @@ def test_board_sketch():
     assert abs((x0 + x1) / 2 - b['m28'] / 2) < 1e-6      # paper centred between the motors by default
 
 
+def test_flatbed_profile():
+    keys = [p['key'] for p in ok(tspapp.machine_profiles())['profiles']]
+    assert keys[0] == 'polargraph' and 'xy_a4' in keys
+    s = ok(tspapp.apply_profile('xy_a4', '{}'))['values']
+    assert s['machine'] == 'xy' and s['orientation'] == 'landscape'
+    assert ok(tspapp.check(json.dumps(s)))['problems'] == []
+    b = ok(tspapp.board(json.dumps(s)))
+    x0, y0, x1, y1 = b['paper']
+    assert b['machine'] == 'xy' and b['area'] == [0, 0, 300, 220]
+    assert 0 <= x0 and x1 <= 300 and 0 <= y0 and y1 <= 220 and x1 - x0 == 297
+
+
 def test_edit_view_and_cut_out(tmp_path):
     pic = np.full((200, 160, 3), 240, np.uint8); pic[60:140, 50:110] = (40, 60, 160)
     p = tmp_path / 'c.png'; Image.fromarray(pic).save(p)

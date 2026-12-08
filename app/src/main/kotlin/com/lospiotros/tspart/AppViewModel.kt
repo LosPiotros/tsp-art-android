@@ -127,6 +127,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   fun checkPlotter() = viewModelScope.launch { link.check() }
 
+  /** Machine profiles for "My plotter" (key, name, description), from the engine. */
+  var profiles by mutableStateOf(listOf<Triple<String, String, String>>()); private set
+  fun loadProfiles() = viewModelScope.launch {
+    if (profiles.isNotEmpty()) return@launch
+    val a = (engine.machineProfiles() as? EngineResult.Ok)?.data?.optJSONArray("profiles") ?: return@launch
+    profiles = List(a.length()) { a.getJSONObject(it).let { o -> Triple(o.getString("key"), o.getString("name"), o.getString("description")) } }
+  }
+
+  /** Start "My plotter" from a profile: the engine says which values change (machine values and
+   *  where the paper goes so it fits that machine). */
+  fun applyProfile(key: String) = viewModelScope.launch {
+    val v = (engine.applyProfile(key, settings()) as? EngineResult.Ok)?.data?.optJSONObject("values") ?: return@launch
+    for (k in v.keys()) store.change(k, v.get(k))
+    changed()
+    refreshBoard()
+  }
+
   /** Write the G-code (the engine refuses when it leaves the safe area), then load it into CNCjs. */
   fun sendToPlotter() = viewModelScope.launch {
     if (busy || link.busy || !link.isSet) return@launch

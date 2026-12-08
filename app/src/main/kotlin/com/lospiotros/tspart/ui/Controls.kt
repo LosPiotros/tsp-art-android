@@ -156,10 +156,11 @@ private fun ChoiceField(f: Field, v: String?, enabled: Boolean, onChange: (Any) 
 fun Hint(text: String) =
   Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** Some settings only matter when another one is set (custom paper size, frame gap). */
-fun visible(f: Field, value: (String) -> Any?): Boolean = when (f.key) {
-  "custom_w", "custom_h" -> value("paper") == "Custom"
-  "border_gap" -> value("border") != "off"
-  "feed_dark" -> true
-  else -> true
-}
+/** Some settings only matter when another one is set (custom paper size, frame gap; the engine's
+ *  show_if, e.g. the motor values only on a polargraph). */
+fun visible(f: Field, value: (String) -> Any?): Boolean =
+  f.showIf.all { (k, vs) -> value(k)?.toString() in vs } && when (f.key) {
+    "custom_w", "custom_h" -> value("paper") == "Custom"
+    "border_gap" -> value("border") != "off"
+    else -> true
+  }

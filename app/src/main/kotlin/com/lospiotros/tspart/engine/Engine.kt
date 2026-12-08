@@ -50,6 +50,8 @@ class Engine(private val context: Context) {
   suspend fun translations(lang: String) = call("translations", lang)
   suspend fun board(settings: JSONObject) = call("board", settings.toString())
   suspend fun check(settings: JSONObject) = call("check", settings.toString())
+  suspend fun machineProfiles() = call("machine_profiles")
+  suspend fun applyProfile(key: String, settings: JSONObject) = call("apply_profile", key, settings.toString())
   suspend fun openPicture(path: String) = call("open_picture", path, cacheDir())
   suspend fun setEdits(edits: JSONObject) = call("set_edits", edits.toString())
   suspend fun cutOut() = call("cut_out")

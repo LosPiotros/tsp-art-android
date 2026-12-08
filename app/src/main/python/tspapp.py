@@ -140,8 +140,23 @@ def board(settings_json):
     pw, ph = core_paper.paper_size(s)
     x0, y0 = m.work_to_machine([[s['paper_center_x'] - pw / 2, s['paper_top_y']]])[0]
     lo, hi = m.x_range
-    return {'m28': m.m28, 'home': list(m.home), 'area': [lo, m.area_y_min, hi, m.area_y_max],
-            'tension_y': m.tension_y, 'paper': [float(x0), float(y0), float(x0 + pw), float(y0 + ph)]}
+    top, bottom = m.y_range
+    return {'machine': m.machine, 'm28': m.m28, 'home': list(m.home), 'area': [lo, top, hi, bottom],
+            'tension_y': m.tension_y, 'bed': [m.bed_w, m.bed_h],
+            'paper': [float(x0), float(y0), float(x0 + pw), float(y0 + ph)]}
+
+
+@_reply
+def machine_profiles():
+    """The starting points for My plotter: [{key, name, description}]."""
+    return {'profiles': [{'key': k, 'name': n, 'description': d} for k, (n, d, _) in machine.PROFILES.items()]}
+
+
+@_reply
+def apply_profile(key, settings_json):
+    """The settings that change when the owner picks a machine profile (machine values, and
+    where the paper goes so it fits that machine's safe area)."""
+    return {'values': core_paper.apply_profile(key, _settings(settings_json, validate=False))}
 
 
 @_reply

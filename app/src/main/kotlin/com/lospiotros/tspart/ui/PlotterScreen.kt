@@ -61,6 +61,7 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
   val fields = vm.fields.filter { it.group == "plotter" }
   // re-check whenever a value changes (overrides is part of settings())
   LaunchedEffect(vm.settings().toString()) { vm.refreshBoard() }
+  LaunchedEffect(Unit) { vm.loadProfiles() }
   Scaffold(topBar = {
     CenterAlignedTopAppBar(
       title = { Text(tr("My plotter"), style = MaterialTheme.typography.titleLarge) },
@@ -72,9 +73,10 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Text(
-        tr("These numbers describe your hanging pen plotter (polargraph). The app never saves G-code that leaves the safe area, so set them to match your machine."),
+        tr("These numbers describe your pen plotter. The app never saves G-code that leaves the safe area, so set them to match your machine."),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      if (vm.profiles.isNotEmpty()) ProfileCard(vm)
       vm.board?.let { BoardSketch(it) }
       if (vm.settingsProblems.isNotEmpty()) {
         Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
@@ -84,7 +86,7 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
       }
       Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp)) {
-          for (f in fields) {
+          for (f in fields.filter { f -> visible(f) { vm.value(it) } }) {
             FieldControl(f, vm.value(f.key), enabled = !vm.busy) { vm.change(f.key, it, redraw = false) }
           }
         }
@@ -103,7 +105,8 @@ private fun BoardSketch(b: org.json.JSONObject) {
   val area = b.getJSONArray("area").toDoubles()
   val paper = b.getJSONArray("paper").toDoubles()
   val home = b.getJSONArray("home").toDoubles()
-  val m28 = b.getDouble("m28")
+  val flatbed = b.optString("machine") == "xy"
+  val m28 = if (flatbed) area[2] else b.getDouble("m28")
   val tension = b.getDouble("tension_y")
   val inside = paper[0] >= area[0] && paper[2] <= area[2] && paper[1] >= area[1] && paper[3] <= area[3]
   val ink = MaterialTheme.colorScheme.primary
@@ -112,7 +115,7 @@ private fun BoardSketch(b: org.json.JSONObject) {
   val ok = Color(0xFF2E7D5B)
   // everything that must be visible, in machine mm
   val minX = min(0.0, paper[0]) - 20; val maxX = max(m28, paper[2]) + 20
-  val minY = -30.0; val maxY = max(area[3], paper[3]) + 20
+  val minY = if (flatbed) min(0.0, paper[1]) - 20 else -30.0; val maxY = max(area[3], paper[3]) + 20
   Column {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
       modifier = Modifier.fillMaxWidth().aspectRatio(((maxX - minX) / (maxY - minY)).toFloat().coerceIn(0.6f, 2f))
@@ -123,8 +126,8 @@ private fun BoardSketch(b: org.json.JSONObject) {
         fun r(a: List<Double>) = p(a[0], a[1]) to Size(((a[2] - a[0]) * k).toFloat(), ((a[3] - a[1]) * k).toFloat())
         // safe area
         r(area).let { (o, s) -> drawRect(ok.copy(alpha = 0.08f), o, s); drawRect(ok, o, s, style = Stroke(2f)) }
-        // steep-belt line
-        drawLine(faint, p(area[0], tension), p(area[2], tension), 1.5f,
+        // steep-belt line (polargraph only)
+        if (!flatbed) drawLine(faint, p(area[0], tension), p(area[2], tension), 1.5f,
           pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
         // paper
         r(paper).let { (o, s) ->
@@ -132,9 +135,11 @@ private fun BoardSketch(b: org.json.JSONObject) {
           drawRect(if (inside) ink else warn, o, s, style = Stroke(3f))
         }
         // belts from the motors to home, motors, home
-        drawLine(faint, p(0.0, 0.0), p(home[0], home[1]), 1.5f)
-        drawLine(faint, p(m28, 0.0), p(home[0], home[1]), 1.5f)
-        drawCircle(ink, 9f, p(0.0, 0.0)); drawCircle(ink, 9f, p(m28, 0.0))
+        if (!flatbed) {
+          drawLine(faint, p(0.0, 0.0), p(home[0], home[1]), 1.5f)
+          drawLine(faint, p(m28, 0.0), p(home[0], home[1]), 1.5f)
+          drawCircle(ink, 9f, p(0.0, 0.0)); drawCircle(ink, 9f, p(m28, 0.0))
+        }
         drawCircle(warn, 6f, p(home[0], home[1]))
       }
     }
@@ -153,6 +158,25 @@ private fun BoardSketch(b: org.json.JSONObject) {
 private fun Legend(c: Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
   Spacer(Modifier.size(10.dp).background(c, CircleShape))
   Text("  " + tr(label), style = MaterialTheme.typography.labelMedium)
+}
+
+/** Start from a kind of plotter: fills in its values and moves the paper into its safe area. */
+@Composable
+private fun ProfileCard(vm: AppViewModel) {
+  Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      SectionTitle("Start from a plotter type")
+      for ((key, name, description) in vm.profiles) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text(tr(name), style = MaterialTheme.typography.bodyLarge)
+            Hint(tr(description))
+          }
+          TextButton(onClick = { vm.applyProfile(key) }, enabled = !vm.busy) { Text(tr("Use")) }
+        }
+      }
+    }
+  }
 }
 
 private fun JSONArray.toDoubles() = List(length()) { getDouble(it) }

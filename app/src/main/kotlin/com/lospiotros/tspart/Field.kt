@@ -15,6 +15,7 @@ data class Field(
   val help: String,
   val choices: List<Pair<String, String>>,   // value, label
   val advanced: Boolean,
+  val showIf: Map<String, List<String>> = emptyMap(),   // shown only while that setting has one of these values
 ) {
   /** Label, help and choice names in the phone's language (values and keys stay as they are). */
   fun translated() = copy(label = tr(label), help = tr(help), choices = choices.map { it.first to tr(it.second) })
@@ -30,6 +31,9 @@ data class Field(
         List(a.length()) { a.getJSONArray(it).let { p -> p.get(0).toString() to p.getString(1) } }
       } ?: emptyList(),
       advanced = o.optBoolean("advanced"),
+      showIf = o.optJSONObject("show_if")?.let { m ->
+        m.keys().asSequence().associateWith { k -> m.getJSONArray(k).let { a -> List(a.length()) { a.get(it).toString() } } }
+      } ?: emptyMap(),
     )
   }
 }
