@@ -47,6 +47,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   var status by mutableStateOf("Starting the engine..."); private set
   var info by mutableStateOf<JSONObject?>(null); private set
   var pictureName by mutableStateOf("drawing"); private set
+  /** Goes up by one for every photo or project opened (the picture path itself stays the same). */
+  var opened by mutableStateOf(0); private set
 
   private var previewJob: Job? = null
   private var previewCancel: CancelToken? = null
@@ -314,6 +316,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     when (val r = engine.openPicture(file.absolutePath)) {
       is EngineResult.Ok -> {
         picture = r.data.getString("display_png")
+        opened++
         clearDrawing()
         status = tr("Picture open:") + " ${r.data.getInt("w")} x ${r.data.getInt("h")} px."
         changed(delayMs = 0)
@@ -346,6 +349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = r.data
         pictureName = d.getString("name").takeUnless { it.isBlank() || it.all(Char::isDigit) } ?: "drawing"
         picture = d.getString("display_png")
+        opened++
         clearDrawing()
         store.replaceAll(d.getJSONObject("settings"), keepPlotter = true)
         if (d.has("info")) {

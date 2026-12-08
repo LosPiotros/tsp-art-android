@@ -209,7 +209,10 @@ private fun AppScreen(vm: AppViewModel, share: (File?, String) -> Unit, shareTex
     )
   }
   // a new photo goes on to picking a style; a finished drawing to the Draw step
-  LaunchedEffect(vm.picture) { if (vm.picture != null && step == Step.Photo) step = Step.Style }
+  var seenOpened by rememberSaveable { mutableStateOf(0) }      // survives turning the phone
+  LaunchedEffect(vm.opened) {
+    if (vm.opened != seenOpened) { seenOpened = vm.opened; if (vm.info == null) step = Step.Style }
+  }
   LaunchedEffect(vm.info) { if (vm.info != null) step = Step.Draw }
 
   val back = { screen = Screen.Main }

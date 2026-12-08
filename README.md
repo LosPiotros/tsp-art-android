@@ -1,23 +1,47 @@
 # TSP Unbroken
 
-An Android app that turns a photo into one unbroken line for a pen plotter.
+An Android app that turns a photo into **one unbroken line** that a pen plotter can draw.
 
-<img src="docs/main-screen-emulator.png" width="240" alt="Main screen">
+<p>
+  <img src="docs/screenshots/style.png" width="200" alt="Pick a style, with a recommendation for your photo">
+  <img src="docs/screenshots/live-dots.png" width="200" alt="Dots appear while the drawing is made">
+  <img src="docs/screenshots/compare.png" width="200" alt="Drag to compare photo and drawing">
+  <img src="docs/screenshots/result.png" width="200" alt="Ready to plot">
+</p>
 
-- Crop the photo, remove the background, adjust the tone
-- Preview the plot at real speed
-- Export one G-code file, or load it into CNCjs (you press Start)
-- G-code outside the plotter's safe area is never written
-- Offline, no account, no ads. English and Polish.
+## How it works
+
+1. **Photo**: pick a photo. Crop it, turn it, brighten it or cut out the background.
+2. **Style**: choose how the line looks. The app recommends a style for your photo and previews every style on it.
+3. **Paper**: paper size, margin and where the paper hangs on the board.
+4. **Draw**: press *Generate drawing* and watch the dots appear. Then compare the drawing with the photo, watch it plot, and share it.
+
+Behind the scenes, dots are placed where the photo is dark, then joined by the shortest route that
+visits every dot once (the travelling salesman problem, TSP). The result is one line with no pen lifts.
+
+## Features
+
+- 19 line styles in five groups: dots and lines, halftone, one curve, sketch, and art that needs no photo
+- Live dots while the drawing is made, a before/after slider, and a replay of the plot with real timing
+- Exports **one G-code file**, or loads it into CNCjs on the plotter's computer (you still press Start)
+- Never writes G-code outside the plotter's safe area
+- History of your last 15 drawings, and a share picture with the drawing, photo and stats
+- English, 中文, हिन्दी, Español, Français, العربية, Português, Polski
+- Works offline: no account, no ads, no tracking
+
+<img src="docs/screenshots/styles.png" width="600" alt="One photo in eight line styles">
 
 ## Build
 
-Clone the engine, [tsp-art-tool](https://github.com/LosPiotros/tsp-art-tool), to `../polargraph/TSP art tool`, then:
+The drawing engine is the desktop [TSP art tool](https://github.com/LosPiotros/tsp-art-tool) (Python). It runs on the phone through [Chaquopy](https://chaquo.com/chaquopy/).
+Clone it next to this repository as `../polargraph/TSP art tool` (or set `engineDir` in `gradle.properties`), then:
 
 ```
 ./gradlew assembleDebug
 ```
 
+A test APK is on the [releases page](https://github.com/LosPiotros/tsp-art-android/releases).
+
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). Third-party parts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Sample photo: NASA, public domain.
