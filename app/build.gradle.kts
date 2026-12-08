@@ -42,6 +42,9 @@ val releaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", 
 // -PemulatorRelease=true: a release build (shrunk by R8) that also runs on the emulator, signed
 // with the debug key. Only for checking the shrunk app; never for publishing.
 val emulatorRelease = providers.gradleProperty("emulatorRelease").orNull == "true"
+// -PtestRelease=true: a phone release (arm64) signed with the debug key, for test downloads
+// (e.g. a GitHub pre-release) until the real upload key exists. Never for Google Play.
+val testRelease = providers.gradleProperty("testRelease").orNull == "true"
 
 android {
   namespace = "com.lospiotros.tspart"
@@ -80,7 +83,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = if (emulatorRelease) signingConfigs.getByName("debug") else signingConfigs.findByName("upload")
+      signingConfig = if (emulatorRelease || testRelease) signingConfigs.getByName("debug") else signingConfigs.findByName("upload")
     }
   }
   compileOptions {
