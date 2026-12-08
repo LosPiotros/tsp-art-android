@@ -62,6 +62,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
           overrides = runCatching { JSONObject(prefs.getString("settings", "{}")!!) }.getOrDefault(JSONObject())
           ready = true
           status = "Pick a photo."
+          presets = loadPresets()
+          lastProject.takeIf { it.isFile }?.let { openProjectFile(it, keepPlotter = true, quiet = true) }
         }
         is EngineResult.Error -> status = "Engine failed to start: ${r.message}"
         EngineResult.Cancelled -> Unit
@@ -95,11 +97,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     changed()
   }
 
-  /** Whole settings (e.g. a preset or a project): replaces all changes. */
-  fun replaceAll(values: JSONObject) {
-    overrides = JSONObject(values.toString())
+  /** Whole settings (e.g. a preset or a project): replaces all changes. With keepPlotter the
+   *  machine values stay as they are (a drawing never changes the plotter). */
+  fun replaceAll(values: JSONObject, keepPlotter: Boolean = true, redraw: Boolean = true) {
+    val plotterKeys = fields.filter { it.group == "plotter" }.map { it.key }.toSet()
+    val o = JSONObject()
+    for (k in values.keys()) {
+      if (keepPlotter && k in plotterKeys) continue
+      if (defaults.has(k) && values.get(k) != defaults.get(k)) o.put(k, values.get(k))
+    }
+    if (keepPlotter) for (k in plotterKeys) if (overrides.has(k)) o.put(k, overrides.get(k))
+    overrides = o
     prefs.edit().putString("settings", overrides.toString()).apply()
-    changed()
+    if (redraw) changed()
   }
 
   suspend fun problems(): List<String> = when (val r = engine.check(settings())) {
@@ -183,6 +193,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Error -> { status = r.message; editBusy = false }
       EngineResult.Cancelled -> editBusy = false
     }
+  }
+
+  // ---- Presets (drawing + paper values, stored by the app) and .tspart projects
+  var presets by mutableStateOf(mapOf<String, JSONObject>()); private set
+  private val lastProject get() = File(getApplication<Application>().filesDir, "last.tspart")
+
+  private fun loadPresets(): Map<String, JSONObject> = runCatching {
+    val o = JSONObject(prefs.getString("presets", "{}")!!)
+    o.keys().asSequence().associateWith { o.getJSONObject(it) }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+  }.getOrDefault(emptyMap())
+
+  private fun storePresets(m: Map<String, JSONObject>) {
+    presets = m.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    prefs.edit().putString("presets", JSONObject(m as Map<*, *>).toString()).apply()
+  }
+
+  fun savePreset(name: String) {
+    val plotterKeys = fields.filter { it.group == "plotter" }.map { it.key }.toSet()
+    val o = JSONObject(); for (k in overrides.keys()) if (k !in plotterKeys) o.put(k, overrides.get(k))
+    storePresets(presets + (name.trim() to o)); status = "Preset saved: ${name.trim()}"
+  }
+  fun applyPreset(name: String) { presets[name]?.let { replaceAll(it); status = "Preset: $name" } }
+  fun deletePreset(name: String) = storePresets(presets - name)
+  fun resetDrawing() = reset(fields.filter { it.group != "plotter" }.map { it.key })
+
+  /** Save the whole drawing to a document the user picked. */
+  fun saveProject(uri: Uri) = viewModelScope.launch {
+    val tmp = File(getApplication<Application>().cacheDir, "save.tspart")
+    when (val r = engine.saveProject(tmp.absolutePath, settings())) {
+      is EngineResult.Ok -> {
+        withContext(Dispatchers.IO) {
+          getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        }
+        status = "Project saved."
+      }
+      is EngineResult.Error -> status = r.message
+      EngineResult.Cancelled -> Unit
+    }
+  }
+
+  fun openProject(uri: Uri) = viewModelScope.launch {
+    val f = withContext(Dispatchers.IO) {
+      File(getApplication<Application>().cacheDir, "open.tspart").also { f ->
+        getApplication<Application>().contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+      }
+    }
+    openProjectFile(f, keepPlotter = true, quiet = false)
+  }
+
+  private suspend fun openProjectFile(f: File, keepPlotter: Boolean, quiet: Boolean) {
+    when (val r = engine.openProject(f.absolutePath)) {
+      is EngineResult.Ok -> {
+        val d = r.data
+        pictureName = d.getString("name").takeUnless { it.isBlank() || it.all(Char::isDigit) } ?: "drawing"
+        picture = d.getString("display_png"); preview = null; exported = emptyList()
+        prep = JSONObject(); editView = null; hasMask = false
+        replaceAll(d.getJSONObject("settings"), keepPlotter, redraw = !d.has("info"))
+        if (d.has("info")) { info = d.getJSONObject("info"); preview = d.getString("png") + "?" + System.nanoTime() }
+        status = if (quiet) "Your last drawing." else "Project open."
+      }
+      is EngineResult.Error -> if (!quiet) status = r.message
+      EngineResult.Cancelled -> Unit
+    }
+  }
+
+  /** Keep the current drawing for the next start (called when the app goes to the background). */
+  fun autosave() {
+    if (picture == null || busy) return
+    viewModelScope.launch { engine.saveProject(lastProject.absolutePath, settings()) }
   }
 
   /** Copy the picked picture into the app (Python can't read content:// addresses) and open it. */

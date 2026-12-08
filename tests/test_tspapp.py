@@ -93,3 +93,22 @@ def test_edit_view_and_cut_out(tmp_path):
     ok(tspapp.set_edits(json.dumps({'cutout': True, 'soft': 30})))
     d = ok(tspapp.edit_view(str(tmp_path)))
     assert d['has_mask'] and d['prep']['cutout'] and (d['w'], d['h']) == (200, 160)
+
+
+def test_project_round_trip(tmp_path):
+    yy, xx = np.mgrid[0:200, 0:150]
+    pic = (255 - 200 * np.exp(-((xx - 75) ** 2 + (yy - 100) ** 2) / 3000)).astype(np.uint8)
+    p = tmp_path / 'face.png'; Image.fromarray(pic).save(p)
+    ok(tspapp.open_picture(str(p), str(tmp_path)))
+    ok(tspapp.set_edits(json.dumps({'brightness': 10, 'crop': [0.1, 0.1, 0.9, 0.9]})))
+    s = '{"stipples": 1500, "generations": 3}'
+    ok(tspapp.generate(s, None))
+    proj = str(tmp_path / 'x.tspart')
+    ok(tspapp.save_project(proj, s))
+    tspapp.set_edits('{"brightness": -30}')
+    d = ok(tspapp.open_project(proj, str(tmp_path)))
+    assert d['settings']['stipples'] == 1500 and d['name'] == 'face' and 'info' in d
+    assert tspapp._S['prep']['brightness'] == 10
+    out = tmp_path / 'out'; out.mkdir()
+    ok(tspapp.export(str(out), 'face', s))
+    assert len(list(out.iterdir())) == 1

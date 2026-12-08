@@ -16,6 +16,7 @@ import core_image
 import core_layers
 import core_paper
 import machine
+import project_file
 
 _S = {'path': None, 'photo': None, 'prep': {}, 'mask': None, 'comp': None, 'settings': {}}
 
@@ -238,7 +239,7 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
     a picture of the finished drawing at its real pen width (4 px per mm)."""
     s = _settings(settings_json)
     comp = core_export.compute(_gray(), s, progress=_throttled(progress), cancel=cancel)
-    _S.update(comp=comp, settings=s)
+    _S.update(comp=comp, settings=s, comp_prep=dict(_S['prep']))
     pl = core_export.place(comp, s)
     out = {'info': pl['info']}
     if cache_dir:
@@ -247,6 +248,51 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
         core_export.render_true(pl['P_paper'], pw, ph, float(s['pen_mm']), px_per_mm=4).save(png)
         out['png'] = png
     return out
+
+
+@_reply
+def save_project(path, settings_json):
+    """The whole drawing as one .tspart file (same format as the PC tool): settings, photo edits,
+    the original picture, the cut-out and, once generated, the line."""
+    if not _S.get('path'):
+        raise ValueError('Open a picture first.')
+    s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
+    project_file.save_project(path, s, {**core_defaults.PREP_DEFAULTS, **_S['prep']}, _S['path'],
+                              mask=_S['mask'], comp=_S['comp'], comp_prep=_S.get('comp_prep'))
+    return {'path': path}
+
+
+def _same_prep(a, b):
+    def norm(p):
+        return json.loads(json.dumps(project_file._jsonable({**core_defaults.PREP_DEFAULTS, **p})))
+    return norm(a) == norm(b)
+
+
+@_reply
+def open_project(path, cache_dir, display_side=1600):
+    """Open a .tspart file. Returns its settings and, when it holds a line, the drawing info."""
+    d = project_file.load_project(path)
+    ext = os.path.splitext(d['picture_name'])[1].lower() or '.png'
+    pic = os.path.join(cache_dir, 'project_picture' + ext)
+    with open(pic, 'wb') as f:
+        f.write(d['picture'])
+    im = core_image.load_photo(pic)
+    prep = {k: v for k, v in d['prep'].items() if k in core_defaults.PREP_DEFAULTS}
+    _S.update(path=pic, photo=im, prep=prep, mask=d['mask'], comp=None, comp_prep=None)
+    out = os.path.join(cache_dir, 'display.png')
+    core_image.shrink(im, display_side).save(out)
+    known = {k: v for k, v in d['fields'].items() if k in core_defaults.DEFAULTS}
+    res = {'settings': known, 'display_png': out, 'w': im.width, 'h': im.height,
+           'name': os.path.splitext(d['picture_name'])[0]}
+    if d['comp'] is not None and d['comp_prep'] is not None and _same_prep(d['comp_prep'], prep):
+        s = {**core_defaults.DEFAULTS, **known}
+        _S.update(comp=d['comp'], comp_prep=prep, settings=s)
+        pl = core_export.place(d['comp'], s)
+        pw, ph = pl['paper']
+        png = os.path.join(cache_dir, 'drawing.png')
+        core_export.render_true(pl['P_paper'], pw, ph, float(s['pen_mm']), px_per_mm=4).save(png)
+        res.update(info=pl['info'], png=png)
+    return res
 
 
 @_reply

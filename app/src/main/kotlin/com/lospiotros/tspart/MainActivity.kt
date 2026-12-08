@@ -52,6 +52,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +83,7 @@ import com.lospiotros.tspart.ui.FieldControl
 import com.lospiotros.tspart.ui.Hint
 import com.lospiotros.tspart.ui.Numbers
 import com.lospiotros.tspart.ui.PlotterScreen
+import com.lospiotros.tspart.ui.PresetsDialog
 import com.lospiotros.tspart.ui.visible
 import com.lospiotros.tspart.ui.TspTheme
 import kotlinx.coroutines.launch
@@ -100,6 +106,8 @@ class MainActivity : ComponentActivity() {
     val smoke = intent.getIntExtra("smoke", 0)
     if (smoke > 0 && savedInstanceState == null) vm.smoke(smoke, intent.getIntExtra("cancel_ms", 0).toLong())
   }
+
+  override fun onStop() { super.onStop(); vm.autosave() }
 
   /** Send the one G-code file to another app (Drive, mail, a file manager, the plotter's PC...). */
   private fun share(file: File?) {
@@ -124,6 +132,15 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
   }
   val pickPhoto = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
   var screen by rememberSaveable { mutableStateOf("main") }
+  var menu by remember { mutableStateOf(false) }
+  var presetsOpen by rememberSaveable { mutableStateOf(false) }
+  val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    if (uri != null) vm.saveProject(uri)
+  }
+  val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) vm.openProject(uri)
+  }
+  if (presetsOpen) PresetsDialog(vm) { presetsOpen = false }
   when (screen) {
     "plotter" -> { PlotterScreen(vm) { screen = "main" }; return }
     "edit" -> if (vm.picture != null) { EditScreen(vm) { screen = "main" }; return }
@@ -136,6 +153,16 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
         navigationIcon = { TextButton(onClick = { screen = "plotter" }) { Text("My plotter") } },
         actions = {
           if (vm.picture != null) TextButton(onClick = pickPhoto, enabled = !vm.busy) { Text("New photo") }
+          Box {
+            IconButton(onClick = { menu = true }, enabled = vm.ready && !vm.busy,
+              modifier = Modifier.semantics { contentDescription = "More" }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+              DropdownMenuItem(text = { Text("Open project...") }, onClick = { menu = false; openDoc.launch(arrayOf("*/*")) })
+              DropdownMenuItem(text = { Text("Save project...") }, enabled = vm.picture != null,
+                onClick = { menu = false; saveDoc.launch("${vm.pictureName}.tspart") })
+              DropdownMenuItem(text = { Text("Presets...") }, onClick = { menu = false; presetsOpen = true })
+            }
+          }
         },
       )
     },
