@@ -58,11 +58,16 @@ import com.lospiotros.tspart.Field
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Tool(val label: String, val help: String) {
-  Crop("Crop", tr("Drag across the photo to choose the part to draw.")),
-  Subject("Subject", tr("Drag a box round the subject, then tap Remove background.")),
-  Keep("Keep", tr("Paint over parts the cut-out lost.")),
-  Remove("Remove", tr("Paint over background the cut-out kept.")),
+private enum class Tool(val label: String) {
+  Crop("Crop"), Subject("Subject"), Keep("Keep"), Remove("Remove");
+
+  /** Translated each time it is shown, so a language change reaches it. */
+  val help: String get() = when (this) {
+    Crop -> tr("Drag across the photo to choose the part to draw.")
+    Subject -> tr("Drag a box round the subject, then tap Remove background.")
+    Keep -> tr("Paint over parts the cut-out lost.")
+    Remove -> tr("Paint over background the cut-out kept.")
+  }
 }
 
 private const val BRUSH = 0.025   // brush radius, fraction of the longer side
@@ -70,14 +75,14 @@ private const val BRUSH = 0.025   // brush radius, fraction of the longer side
 private fun tone(key: String, label: String, lo: Double, hi: Double, help: String) =
   Field(key, label, "photo", "int", lo, hi, 1.0, "", help, emptyList(), false).translated()
 
-private val TONE = listOf(
+private val TONE get() = listOf(
   tone("brightness", tr("Brightness"), -50.0, 50.0, tr("Lighter or darker before the dots are placed.")),
   tone("contrast", tr("Contrast"), -50.0, 50.0, tr("More or less difference between light and dark.")),
   tone("sharpen", tr("Sharpen"), 0.0, 100.0, tr("Crisper edges, eyes and hair.")),
   tone("black", tr("Black point"), 0.0, 50.0, tr("This much grey and darker becomes full black.")),
   tone("white", tr("White point"), 50.0, 100.0, tr("This much grey and lighter becomes paper white.")),
 )
-private val SOFT = tone("soft", tr("Soft edge"), 0.0, 100.0, tr("Fade the cut-out edge instead of a hard line."))
+private val SOFT get() = tone("soft", tr("Soft edge"), 0.0, 100.0, tr("Fade the cut-out edge instead of a hard line."))
 
 /** Photo editing: crop, turn, mirror, background removal with brushes, tone. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,7 +110,7 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
             shape = SegmentedButtonDefaults.itemShape(i, Tool.entries.size)) { Text(tr(t.label)) }
         }
       }
-      Hint(tr(tool.help))
+      Hint(tool.help)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val rot = p.optInt("rotate", 0)
         OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 90) % 360)) }, Modifier.weight(1f)) { Text(tr("Turn left")) }

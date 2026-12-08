@@ -54,13 +54,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
-      if (I18n.polish) (engine.translations("pl") as? EngineResult.Ok)?.data?.optJSONObject("texts")?.let { t ->
-        I18n.setEngineTexts(t.keys().asSequence().associateWith { t.getString(it) })
-      }
+      loadEngineTexts()
       when (val r = engine.fields()) {
         is EngineResult.Ok -> {
           val fa = r.data.getJSONArray("fields")
-          store.load(r.data.getJSONObject("defaults"), List(fa.length()) { Field.from(fa.getJSONObject(it)).translated() })
+          store.load(r.data.getJSONObject("defaults"), List(fa.length()) { Field.from(fa.getJSONObject(it)) })
           ready = true
           status = tr("Pick a photo.")
           lastProject.takeIf { it.isFile && CrashLog.lastReport == null }?.let { openProjectFile(it, quiet = true) }
@@ -71,8 +69,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
+  /** Switch the interface language ("auto" = the phone's). Screens redraw by themselves. */
+  fun setLanguage(choice: String) = viewModelScope.launch {
+    I18n.select(choice)
+    loadEngineTexts()
+    status = tr("Language:") + " " + (I18n.LANGUAGES[I18n.code] ?: I18n.code)
+  }
+
+  /** Polish also uses the PC tool's own translations (i18n.py) for the settings' names. */
+  private suspend fun loadEngineTexts() {
+    if (I18n.code != "pl") return
+    (engine.translations("pl") as? EngineResult.Ok)?.data?.optJSONObject("texts")?.let { t ->
+      I18n.setEngineTexts(t.keys().asSequence().associateWith { t.getString(it) })
+    }
+  }
+
   // ---- Settings (kept in the store; every change redraws the preview)
-  val fields get() = store.fields
+  /** The settings' descriptions in the current language (read again when it changes). */
+  val fields get() = store.fields.map { it.translated() }
   fun value(key: String) = store.value(key)
   fun settings() = store.settings()
   val stipples: Int get() = (value("stipples") as? Number)?.toInt() ?: 0

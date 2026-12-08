@@ -80,7 +80,11 @@ import androidx.core.content.FileProvider
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
 import org.json.JSONObject
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.lospiotros.tspart.ui.AboutDialog
+import com.lospiotros.tspart.ui.LanguageDialog
 import com.lospiotros.tspart.ui.EditScreen
 import com.lospiotros.tspart.ui.FieldControl
 import com.lospiotros.tspart.ui.Hint
@@ -105,7 +109,13 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     CrashLog.install(applicationContext)
     enableEdgeToEdge()
-    setContent { TspTheme { AppScreen(vm, ::share, ::shareText) } }
+    I18n.init(this)
+    setContent {
+      // Arabic reads right to left, also when the phone itself is set to another language
+      CompositionLocalProvider(LocalLayoutDirection provides if (I18n.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        TspTheme { AppScreen(vm, ::share, ::shareText) }
+      }
+    }
     if (android.os.Build.VERSION.SDK_INT >= 33 &&
       checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
       requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -156,6 +166,8 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
     dismissButton = { TextButton(onClick = { sendAsk = false }) { Text(tr("Cancel")) } },
   )
   if (aboutOpen) AboutDialog { aboutOpen = false }
+  var languageOpen by rememberSaveable { mutableStateOf(false) }
+  if (languageOpen) LanguageDialog(vm::setLanguage) { languageOpen = false }
   val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
     if (uri != null) vm.saveProject(uri)
   }
@@ -195,6 +207,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
               DropdownMenuItem(text = { Text(tr("Save project...")) }, enabled = vm.picture != null,
                 onClick = { menu = false; saveDoc.launch("${vm.pictureName}.tspart") })
               DropdownMenuItem(text = { Text(tr("Presets...")) }, onClick = { menu = false; presetsOpen = true })
+              DropdownMenuItem(text = { Text(tr("Language")) }, onClick = { menu = false; languageOpen = true })
               DropdownMenuItem(text = { Text(tr("About")) }, onClick = { menu = false; aboutOpen = true })
             }
           }

@@ -230,15 +230,29 @@ def _shown_texts():
     return {t: f for t, f in found.items() if keep(t)}
 
 
-def _app_polish():
+I18N = os.path.join(HERE, '..', 'app', 'src', 'main', 'assets', 'i18n')
+LANGS = ['zh', 'hi', 'es', 'fr', 'ar', 'pt', 'pl']        # I18n.LANGUAGES without English
+
+
+def _table(lang):
+    return json.load(open(os.path.join(I18N, lang + '.json'), encoding='utf-8'))
+
+
+def test_every_shown_text_is_translated():
+    """Every text on screen has a translation in every language (Polish may also use the PC
+    tool's own table). Placeholders such as %s and %,d must survive translation."""
     import re
-    src = open(os.path.join(KOTLIN, 'com', 'lospiotros', 'tspart', 'I18n.kt'), encoding='utf-8').read()
-    table = src[src.index('APP_PL = mapOf('):]
-    return {_unescape(k): v for k, v in re.findall(_LIT + r'\s+to\s+' + _LIT, table)}
-
-
-def test_every_shown_text_has_polish():
-    engine = ok(tspapp.translations('pl'))['texts']
-    app = _app_polish()
-    missing = sorted(f'{f}: {t!r}' for t, f in _shown_texts().items() if t not in app and t not in engine)
-    assert not missing, 'No Polish for:\n' + '\n'.join(missing)
+    shown = _shown_texts()
+    engine_pl = ok(tspapp.translations('pl'))['texts']
+    problems = []
+    for lang in LANGS:
+        table = _table(lang)
+        for t, f in shown.items():
+            got = table.get(t) or (engine_pl.get(t) if lang == 'pl' else None)
+            if not got:
+                problems.append(f'{lang} {f}: {t!r}')
+            elif sorted(re.findall(r'%[,.0-9]*[sdf]', t)) != sorted(re.findall(r'%[,.0-9]*[sdf]', got)):
+                problems.append(f'{lang} placeholders differ: {t!r} -> {got!r}')
+    assert not problems, f'{len(problems)} problems:
+' + '
+'.join(problems[:60])
