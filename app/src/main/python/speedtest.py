@@ -112,7 +112,37 @@ def run(dots, progress=None):
     })
 
 
-if __name__ == '__main__':
+def dump(dots, out_path):
+    """Same run as run(), but saves the three stages to an .npz for a PC <-> device comparison:
+    dens (tone map), pts (dots before routing), path (final line). Returns out_path."""
+    import core_export
+    keep = {}
+    originals = {}
+    for name in ('density', 'stipple'):
+        f = getattr(core_export, name)
+        originals[name] = f
+
+        def w(*a, _f=f, _n=name, **k):
+            r = _f(*a, **k)
+            keep.setdefault(_n, r)   # first call only
+            return r
+        setattr(core_export, name, w)
+    try:
+        r = core_export.compute(synthetic_picture(), {'stipples': int(dots)})
+    finally:
+        for name, f in originals.items():
+            setattr(core_export, name, f)
+    np.savez_compressed(out_path, dens=np.asarray(keep['density'], np.float64),
+                        pts=np.asarray(keep['stipple'], np.float64),
+                        path=np.asarray(r['path_px'], np.float64))
+    return out_path
+
+
+if __name__ == '__main__' and len(sys.argv) > 3:
+    # PC: python -B speedtest.py <engine dir> <dots> <out.npz>
+    sys.path.insert(0, sys.argv[1])
+    print(dump(int(sys.argv[2]), sys.argv[3]))
+elif __name__ == '__main__':
     # PC: python -B speedtest.py <engine dir> <dots>   (prints the same JSON for comparison)
     sys.path.insert(0, sys.argv[1])
     print(run(int(sys.argv[2])))

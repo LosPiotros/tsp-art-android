@@ -64,6 +64,21 @@ class MainActivity : ComponentActivity() {
     // adb shell am start -n com.lospiotros.tspart/.MainActivity --ei autorun 30000
     val auto = intent.getIntExtra("autorun", 0)
     if (auto > 0 && savedInstanceState == null) start(auto, CoroutineScope(Dispatchers.Main))
+    // adb shell am start -n com.lospiotros.tspart/.MainActivity --ei dump 30000
+    // Saves files/stages.npz (tone map, dots, line) for comparing with the PC.
+    val dump = intent.getIntExtra("dump", 0)
+    if (dump > 0 && savedInstanceState == null) {
+      CoroutineScope(Dispatchers.Default).launch {
+        try {
+          if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
+          val out = File(filesDir, "stages.npz").absolutePath
+          Python.getInstance().getModule("speedtest").callAttr("dump", dump, out)
+          Log.i(TAG, "DUMPED $out")
+        } catch (e: Throwable) {
+          Log.e(TAG, "dump failed", e)
+        }
+      }
+    }
   }
 
   @Composable
