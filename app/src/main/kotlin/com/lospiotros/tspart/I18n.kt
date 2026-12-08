@@ -218,4 +218,17 @@ private val APP_PL = mapOf(
   "Pause before drawing (M0)" to "Pauza przed rysowaniem (M0)",
   "Moves to the start, then waits so you can lower the pen." to "Jedzie na początek i czeka, aż opuścisz pisak.",
   "Go home at the end" to "Wróć do pozycji domowej na końcu",
+  // cleanup 2026-12-08
+  "%,d dots" to "%,d punktów",
+  "Could not open the file." to "Nie można otworzyć pliku.",
+  "Could not save the file there." to "Nie można tam zapisać pliku.",
+  "Generating the drawing" to "Tworzenie rysunku",
+  "Drawing in progress" to "Rysunek w toku",
+  "Placing dots and finding the line" to "Rozmieszczanie punktów i szukanie linii",
+  "In use:" to "Używane:",
+  "Press Done to use it." to "Naciśnij Gotowe, aby użyć.",
+  "Generate again" to "Utwórz ponownie",
+  "TSP Unbroken error report" to "Raport błędu TSP Unbroken",
+  "Use it on your own network: an http:// address is not encrypted." to
+    "Używaj tylko we własnej sieci: adres http:// nie jest szyfrowany.",
 )

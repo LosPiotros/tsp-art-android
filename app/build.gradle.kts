@@ -123,4 +123,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.material3)
+  // PC unit tests (app/src/test): the real org.json instead of Android's empty stand-in
+  testImplementation(libs.junit)
+  testImplementation(libs.json)
 }

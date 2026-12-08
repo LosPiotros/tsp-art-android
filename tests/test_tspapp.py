@@ -196,3 +196,49 @@ def test_send_to_plotter_only_when_safe(tmp_path):
         assert r['status'] == 'error' and 'http' in r['message']
     finally:
         srv.shutdown()
+
+
+# ------------------------------------------------------------------ Polish texts
+KOTLIN = os.path.join(HERE, '..', 'app', 'src', 'main', 'kotlin')
+_LIT = r'"((?:[^"\\]|\\.)*)"'
+
+
+def _unescape(s):
+    """A Kotlin string literal's text: \\n, \\", \\$ and \\\\ as the characters they stand for."""
+    return s.replace('\\n', '\n').replace('\\"', '"').replace('\\$', '$').replace('\\\\', '\\')
+
+
+def _shown_texts():
+    """Every English text the app puts on screen: tr("..."), the labels that go through tr()
+    later (Stat, Section, SectionTitle, Legend, the edit tools), and the settings' labels."""
+    import re
+    pats = [r'\btr\(' + _LIT, r'\b(?:Stat|Section|SectionTitle)\(' + _LIT, r'\bLegend\([^,()]+, ' + _LIT,
+            r'^\s+(?:Crop|Subject|Keep|Remove)\(' + _LIT]
+    found = {}
+    for root, _, files in os.walk(KOTLIN):
+        for f in files:
+            if f.endswith('.kt') and f != 'I18n.kt':
+                src = open(os.path.join(root, f), encoding='utf-8').read()
+                for p in pats:
+                    for m in re.finditer(p, src, re.M):
+                        found.setdefault(_unescape(m.group(1)), f)
+    for fl in ok(tspapp.fields())['fields']:
+        for t in [fl['label'], fl['help']] + [c[1] for c in fl['choices'] or []]:
+            found.setdefault(t, 'tspapp.fields')
+    import re
+    keep = lambda t: any(c.isalpha() for c in t) and not re.fullmatch(r'[A-Z]\d+', t)   # A4 stays A4
+    return {t: f for t, f in found.items() if keep(t)}
+
+
+def _app_polish():
+    import re
+    src = open(os.path.join(KOTLIN, 'com', 'lospiotros', 'tspart', 'I18n.kt'), encoding='utf-8').read()
+    table = src[src.index('APP_PL = mapOf('):]
+    return {_unescape(k): v for k, v in re.findall(_LIT + r'\s+to\s+' + _LIT, table)}
+
+
+def test_every_shown_text_has_polish():
+    engine = ok(tspapp.translations('pl'))['texts']
+    app = _app_polish()
+    missing = sorted(f'{f}: {t!r}' for t, f in _shown_texts().items() if t not in app and t not in engine)
+    assert not missing, 'No Polish for:\n' + '\n'.join(missing)
