@@ -54,18 +54,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
+      if (I18n.polish) (engine.translations("pl") as? EngineResult.Ok)?.data?.optJSONObject("texts")?.let { t ->
+        I18n.setEngineTexts(t.keys().asSequence().associateWith { t.getString(it) })
+      }
       when (val r = engine.fields()) {
         is EngineResult.Ok -> {
           defaults = r.data.getJSONObject("defaults")
           val fa = r.data.getJSONArray("fields")
-          fields = List(fa.length()) { Field.from(fa.getJSONObject(it)) }
+          fields = List(fa.length()) { Field.from(fa.getJSONObject(it)).translated() }
           overrides = runCatching { JSONObject(prefs.getString("settings", "{}")!!) }.getOrDefault(JSONObject())
           ready = true
-          status = "Pick a photo."
+          status = tr("Pick a photo.")
           presets = loadPresets()
-          lastProject.takeIf { it.isFile }?.let { openProjectFile(it, keepPlotter = true, quiet = true) }
+          lastProject.takeIf { it.isFile && CrashLog.lastReport == null }?.let { openProjectFile(it, keepPlotter = true, quiet = true) }
         }
-        is EngineResult.Error -> status = "Engine failed to start: ${r.message}"
+        is EngineResult.Error -> status = tr("Engine failed to start:") + " " + r.message
         EngineResult.Cancelled -> Unit
       }
     }
@@ -182,14 +185,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   fun cutOut() = viewModelScope.launch {
     editBusy = true
-    status = "Finding the subject..."
+    status = tr("Finding the subject...")
     if (pendingEdits.length() > 0) {    // the box may still be on its way
       editJob?.cancel()
       val send = JSONObject(pendingEdits.toString()); pendingEdits.keys().asSequence().toList().forEach(pendingEdits::remove)
       engine.setEdits(send)
     }
     when (val r = engine.cutOut()) {
-      is EngineResult.Ok -> { status = "Background found."; edit(JSONObject().put("cutout", true)) }
+      is EngineResult.Ok -> { status = tr("Background found."); edit(JSONObject().put("cutout", true)) }
       is EngineResult.Error -> { status = r.message; editBusy = false }
       EngineResult.Cancelled -> editBusy = false
     }
@@ -230,9 +233,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun savePreset(name: String) {
     val plotterKeys = fields.filter { it.group == "plotter" }.map { it.key }.toSet()
     val o = JSONObject(); for (k in overrides.keys()) if (k !in plotterKeys) o.put(k, overrides.get(k))
-    storePresets(presets + (name.trim() to o)); status = "Preset saved: ${name.trim()}"
+    storePresets(presets + (name.trim() to o)); status = tr("Preset saved:") + " " + name.trim()
   }
-  fun applyPreset(name: String) { presets[name]?.let { replaceAll(it); status = "Preset: $name" } }
+  fun applyPreset(name: String) { presets[name]?.let { replaceAll(it); status = tr("Preset:") + " " + name } }
   fun deletePreset(name: String) = storePresets(presets - name)
   fun resetDrawing() = reset(fields.filter { it.group != "plotter" }.map { it.key })
 
@@ -244,7 +247,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) {
           getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }
         }
-        status = "Project saved."
+        status = tr("Project saved.")
       }
       is EngineResult.Error -> status = r.message
       EngineResult.Cancelled -> Unit
@@ -269,7 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prep = JSONObject(); editView = null; hasMask = false
         replaceAll(d.getJSONObject("settings"), keepPlotter, redraw = !d.has("info"))
         if (d.has("info")) { info = d.getJSONObject("info"); preview = d.getString("png") + "?" + System.nanoTime() }
-        status = if (quiet) "Your last drawing." else "Project open."
+        status = if (quiet) tr("Your last drawing.") else tr("Project open.")
       }
       is EngineResult.Error -> if (!quiet) status = r.message
       EngineResult.Cancelled -> Unit
@@ -284,7 +287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   /** Copy the picked picture into the app (Python can't read content:// addresses) and open it. */
   fun open(uri: Uri) = viewModelScope.launch {
-    status = "Opening the picture..."
+    status = tr("Opening the picture...")
     pictureName = withContext(Dispatchers.IO) { displayName(uri) } ?: "drawing"
     val file = withContext(Dispatchers.IO) {
       val f = File(getApplication<Application>().cacheDir, "input")
@@ -307,7 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Ok -> {
         picture = r.data.getString("display_png"); preview = null; info = null; exported = emptyList(); sim = null
         prep = JSONObject(); editView = null; hasMask = false
-        status = "Picture open: ${r.data.getInt("w")} x ${r.data.getInt("h")} px."
+        status = tr("Picture open:") + " ${r.data.getInt("w")} x ${r.data.getInt("h")} px."
         changed(delayMs = 0)
       }
       is EngineResult.Error -> status = r.message
@@ -361,14 +364,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Ok -> {
         info = r.data.getJSONObject("info")
         r.data.optString("png").takeIf { it.isNotEmpty() }?.let { preview = it + "?" + System.nanoTime() }
-        status = "Done in %.0f s.".format((System.currentTimeMillis() - t) / 1000.0)
+        status = tr("Done in %.0f s.").format((System.currentTimeMillis() - t) / 1000.0)
       }
       is EngineResult.Error -> status = r.message
-      EngineResult.Cancelled -> status = "Cancelled."
+      EngineResult.Cancelled -> status = tr("Cancelled.")
     }
   }
 
-  fun cancel() { generateCancel?.cancel(); status = "Cancelling..." }
+  fun cancel() { generateCancel?.cancel(); status = tr("Cancelling...") }
 
   /** Write G-code, SVG, preview and settings into the app's exports folder. */
   suspend fun export(): List<File> {
@@ -380,7 +383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         gcodeRefused = r.data.getBoolean("gcode_refused")
         val f = r.data.getJSONObject("files")
         exported = f.keys().asSequence().map { File(f.getString(it)) }.filter { it.isFile }.toList()
-        status = "G-code saved: ${exported.firstOrNull()?.name}"
+        status = tr("G-code saved:") + " ${exported.firstOrNull()?.name}"
         exported
       }
       is EngineResult.Error -> { status = r.message; emptyList() }

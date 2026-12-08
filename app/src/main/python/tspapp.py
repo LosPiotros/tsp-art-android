@@ -141,6 +141,29 @@ def _fields():
 
 
 @_reply
+def translations(lang='pl'):
+    """The PC tool's interface texts in another language ({English: translated}). i18n.py
+    imports tkinter, which Android has not; it only uses it inside functions, so a stand-in
+    module is enough for the import and is removed again straight after."""
+    import sys
+    import types
+    if lang != 'pl':
+        return {'texts': {}}
+    stub = False
+    try:
+        import tkinter  # noqa: F401
+    except ImportError:
+        sys.modules['tkinter'] = types.ModuleType('tkinter')
+        stub = True
+    try:
+        import i18n
+        return {'texts': dict(i18n.PL)}
+    finally:
+        if stub:
+            sys.modules.pop('tkinter', None)
+
+
+@_reply
 def fields():
     return {'fields': _fields(), 'defaults': core_defaults.DEFAULTS}
 

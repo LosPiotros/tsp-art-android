@@ -1,5 +1,6 @@
 package com.lospiotros.tspart.ui
 
+import com.lospiotros.tspart.tr
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.activity.compose.BackHandler
@@ -114,8 +115,8 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
   val pen = MaterialTheme.colorScheme.error
   Scaffold(topBar = {
     CenterAlignedTopAppBar(
-      title = { Text("Watch it plot", style = MaterialTheme.typography.titleLarge) },
-      navigationIcon = { TextButton(onClick = onClose) { Text("Done") } },
+      title = { Text(tr("Watch it plot"), style = MaterialTheme.typography.titleLarge) },
+      navigationIcon = { TextButton(onClick = onClose) { Text(tr("Done")) } },
     )
   }) { inner ->
     Column(Modifier.padding(inner).fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -130,7 +131,7 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
           val penPaint = remember(pen) { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pen.toArgb() } }
           val part = remember { Path() }
           Canvas(Modifier.fillMaxSize()
-            .semantics { contentDescription = "Drawing, ${(100 * t / max(d.seconds, 1f)).toInt()} percent plotted. Pinch to zoom." }
+            .semantics { contentDescription = tr("Drawing, %d percent plotted. Pinch to zoom.").format((100 * t / max(d.seconds, 1f)).toInt()) }
             .pointerInput(Unit) {
               detectTransformGestures { c, p, z, _ ->
                 // screen = (paper * fit + centre) * zoom + pan; keep the point under the fingers still
@@ -171,9 +172,9 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
           Text("${(100 * t / max(d.seconds, 1f)).toInt()} %", style = MaterialTheme.typography.titleMedium.merge(Numbers))
         }
         Slider(value = t, onValueChange = { t = it; playing = false }, valueRange = 0f..max(d.seconds, 1f),
-          modifier = Modifier.semantics { contentDescription = "Plot time" })
+          modifier = Modifier.semantics { contentDescription = tr("Plot time") })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Button(onClick = { playing = !playing }) { Text(if (playing) "Pause" else "Play") }
+          Button(onClick = { playing = !playing }) { Text(if (playing) tr("Pause") else tr("Play")) }
           SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
             SPEEDS.forEachIndexed { i, sp ->
               SegmentedButton(selected = sp == speed, onClick = { speed = sp }, icon = {},
@@ -181,7 +182,7 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
             }
           }
         }
-        Hint("Pinch to zoom, double-tap to see the whole sheet. The time is the plotter's own estimate.")
+        Hint(tr("Pinch to zoom, double-tap to see the whole sheet. The time is the plotter's own estimate."))
       }
     }
   }

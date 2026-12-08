@@ -16,6 +16,9 @@ data class Field(
   val choices: List<Pair<String, String>>,   // value, label
   val advanced: Boolean,
 ) {
+  /** Label, help and choice names in the phone's language (values and keys stay as they are). */
+  fun translated() = copy(label = tr(label), help = tr(help), choices = choices.map { it.first to tr(it.second) })
+
   companion object {
     fun from(o: JSONObject) = Field(
       key = o.getString("key"), label = o.getString("label"), group = o.getString("group"),

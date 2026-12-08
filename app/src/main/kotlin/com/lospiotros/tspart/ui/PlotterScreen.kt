@@ -1,5 +1,6 @@
 package com.lospiotros.tspart.ui
 
+import com.lospiotros.tspart.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,8 +55,8 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
   LaunchedEffect(vm.settings().toString()) { vm.refreshBoard() }
   Scaffold(topBar = {
     CenterAlignedTopAppBar(
-      title = { Text("My plotter", style = MaterialTheme.typography.titleLarge) },
-      navigationIcon = { TextButton(onClick = onClose) { Text("Done") } },
+      title = { Text(tr("My plotter"), style = MaterialTheme.typography.titleLarge) },
+      navigationIcon = { TextButton(onClick = onClose) { Text(tr("Done")) } },
     )
   }) { inner ->
     Column(
@@ -63,8 +64,7 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Text(
-        "These numbers describe your hanging pen plotter (polargraph). The app never saves G-code that " +
-          "leaves the safe area, so set them to match your machine.",
+        tr("These numbers describe your hanging pen plotter (polargraph). The app never saves G-code that leaves the safe area, so set them to match your machine."),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       vm.board?.let { BoardSketch(it) }
@@ -82,7 +82,7 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
       }
       OutlinedButton(onClick = { vm.reset(fields.map { it.key }) }, modifier = Modifier.fillMaxWidth()) {
-        Text("Reset plotter values to the defaults")
+        Text(tr("Reset plotter values to the defaults"))
       }
       Spacer(Modifier.height(24.dp))
     }
@@ -107,7 +107,7 @@ private fun BoardSketch(b: org.json.JSONObject) {
   Column {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
       modifier = Modifier.fillMaxWidth().aspectRatio(((maxX - minX) / (maxY - minY)).toFloat().coerceIn(0.6f, 2f))
-        .semantics { contentDescription = if (inside) "Paper inside the safe area" else "Paper outside the safe area" }) {
+        .semantics { contentDescription = if (inside) tr("Paper inside the safe area") else tr("Paper outside the safe area") }) {
       Canvas(Modifier.fillMaxSize().padding(8.dp)) {
         val k = min(size.width / (maxX - minX), size.height / (maxY - minY)).toFloat()
         fun p(x: Double, y: Double) = Offset(((x - minX) * k).toFloat(), ((y - minY) * k).toFloat())
@@ -131,10 +131,10 @@ private fun BoardSketch(b: org.json.JSONObject) {
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-      Legend(ok, "Safe area"); Legend(if (inside) ink else warn, "Paper"); Legend(warn, "Home")
+      Legend(ok, "Safe area"); Legend(if (inside) ink else warn, tr("Paper")); Legend(warn, "Home")
     }
     if (!inside) {
-      Text("The paper is partly outside the safe area: drawings there will be refused.",
+      Text(tr("The paper is partly outside the safe area: drawings there will be refused."),
         color = warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
     }
   }
@@ -143,7 +143,7 @@ private fun BoardSketch(b: org.json.JSONObject) {
 @Composable
 private fun Legend(c: Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
   Spacer(Modifier.size(10.dp).background(c, CircleShape))
-  Text("  $label", style = MaterialTheme.typography.labelMedium)
+  Text("  " + tr(label), style = MaterialTheme.typography.labelMedium)
 }
 
 private fun JSONArray.toDoubles() = List(length()) { getDouble(it) }

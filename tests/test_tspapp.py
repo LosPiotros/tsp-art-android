@@ -116,3 +116,9 @@ def test_project_round_trip(tmp_path):
     out = tmp_path / 'out'; out.mkdir()
     ok(tspapp.export(str(out), 'face', s))
     assert len(list(out.iterdir())) == 1
+
+
+def test_translations():
+    d = ok(tspapp.translations('pl'))
+    assert len(d['texts']) > 100 and all(isinstance(v, str) for v in d['texts'].values())
+    assert ok(tspapp.translations('en'))['texts'] == {}

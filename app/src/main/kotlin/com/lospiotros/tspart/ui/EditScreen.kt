@@ -1,5 +1,6 @@
 package com.lospiotros.tspart.ui
 
+import com.lospiotros.tspart.tr
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -60,25 +61,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private enum class Tool(val label: String, val help: String) {
-  Crop("Crop", "Drag across the photo to choose the part to draw."),
-  Subject("Subject", "Drag a box round the subject, then tap Remove background."),
-  Keep("Keep", "Paint over parts the cut-out lost."),
-  Remove("Remove", "Paint over background the cut-out kept."),
+  Crop("Crop", tr("Drag across the photo to choose the part to draw.")),
+  Subject("Subject", tr("Drag a box round the subject, then tap Remove background.")),
+  Keep("Keep", tr("Paint over parts the cut-out lost.")),
+  Remove("Remove", tr("Paint over background the cut-out kept.")),
 }
 
 private const val BRUSH = 0.025   // brush radius, fraction of the longer side
 
 private fun tone(key: String, label: String, lo: Double, hi: Double, help: String) =
-  Field(key, label, "photo", "int", lo, hi, 1.0, "", help, emptyList(), false)
+  Field(key, label, "photo", "int", lo, hi, 1.0, "", help, emptyList(), false).translated()
 
 private val TONE = listOf(
-  tone("brightness", "Brightness", -50.0, 50.0, "Lighter or darker before the dots are placed."),
-  tone("contrast", "Contrast", -50.0, 50.0, "More or less difference between light and dark."),
-  tone("sharpen", "Sharpen", 0.0, 100.0, "Crisper edges, eyes and hair."),
-  tone("black", "Black point", 0.0, 50.0, "This much grey and darker becomes full black."),
-  tone("white", "White point", 50.0, 100.0, "This much grey and lighter becomes paper white."),
+  tone("brightness", tr("Brightness"), -50.0, 50.0, tr("Lighter or darker before the dots are placed.")),
+  tone("contrast", tr("Contrast"), -50.0, 50.0, tr("More or less difference between light and dark.")),
+  tone("sharpen", tr("Sharpen"), 0.0, 100.0, tr("Crisper edges, eyes and hair.")),
+  tone("black", tr("Black point"), 0.0, 50.0, tr("This much grey and darker becomes full black.")),
+  tone("white", tr("White point"), 50.0, 100.0, tr("This much grey and lighter becomes paper white.")),
 )
-private val SOFT = tone("soft", "Soft edge", 0.0, 100.0, "Fade the cut-out edge instead of a hard line.")
+private val SOFT = tone("soft", tr("Soft edge"), 0.0, 100.0, tr("Fade the cut-out edge instead of a hard line."))
 
 /** Photo editing: crop, turn, mirror, background removal with brushes, tone. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,8 +91,8 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
   val p = vm.prep
   Scaffold(topBar = {
     CenterAlignedTopAppBar(
-      title = { Text("Edit photo", style = MaterialTheme.typography.titleLarge) },
-      navigationIcon = { TextButton(onClick = onClose) { Text("Done") } },
+      title = { Text(tr("Edit photo"), style = MaterialTheme.typography.titleLarge) },
+      navigationIcon = { TextButton(onClick = onClose) { Text(tr("Done")) } },
     )
   }) { inner ->
     Column(
@@ -103,31 +104,31 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         Tool.entries.forEachIndexed { i, t ->
           SegmentedButton(selected = t == tool, onClick = { tool = t }, icon = {},
-            shape = SegmentedButtonDefaults.itemShape(i, Tool.entries.size)) { Text(t.label) }
+            shape = SegmentedButtonDefaults.itemShape(i, Tool.entries.size)) { Text(tr(t.label)) }
         }
       }
-      Hint(tool.help)
+      Hint(tr(tool.help))
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val rot = p.optInt("rotate", 0)
-        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 90) % 360)) }, Modifier.weight(1f)) { Text("Turn left") }
-        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 270) % 360)) }, Modifier.weight(1f)) { Text("Turn right") }
-        OutlinedButton(onClick = { vm.edit(JSONObject().put("flip", !p.optBoolean("flip"))) }, Modifier.weight(1f)) { Text("Mirror") }
+        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 90) % 360)) }, Modifier.weight(1f)) { Text(tr("Turn left")) }
+        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 270) % 360)) }, Modifier.weight(1f)) { Text(tr("Turn right")) }
+        OutlinedButton(onClick = { vm.edit(JSONObject().put("flip", !p.optBoolean("flip"))) }, Modifier.weight(1f)) { Text(tr("Mirror")) }
       }
       if (!p.isNull("crop") && p.has("crop")) {
-        TextButton(onClick = { vm.edit(JSONObject().put("crop", JSONObject.NULL)) }) { Text("Show the whole photo (no crop)") }
+        TextButton(onClick = { vm.edit(JSONObject().put("crop", JSONObject.NULL)) }) { Text(tr("Show the whole photo (no crop)")) }
       }
       Section("Background") {
         Button(onClick = { vm.cutOut() }, enabled = !vm.editBusy && !p.isNull("box") && p.has("box"),
-          modifier = Modifier.fillMaxWidth()) { Text(if (vm.hasMask) "Find the subject again" else "Remove background") }
+          modifier = Modifier.fillMaxWidth()) { Text(if (vm.hasMask) tr("Find the subject again") else tr("Remove background")) }
         if (vm.hasMask) {
-          FieldControl(Field("cutout", "Use the cut-out", "photo", "bool", null, null, null, "",
-            "Off draws the whole photo again.", emptyList(), false), p.optBoolean("cutout"), true) {
+          FieldControl(Field("cutout", tr("Use the cut-out"), "photo", "bool", null, null, null, "",
+            tr("Off draws the whole photo again."), emptyList(), false), p.optBoolean("cutout"), true) {
             vm.edit(JSONObject().put("cutout", it))
           }
           FieldControl(SOFT, p.optInt("soft"), true) { vm.edit(JSONObject().put("soft", it)) }
         }
         if (p.optJSONArray("strokes")?.length() ?: 0 > 0) {
-          TextButton(onClick = { vm.edit(JSONObject().put("strokes", JSONArray())) }) { Text("Clear brush strokes") }
+          TextButton(onClick = { vm.edit(JSONObject().put("strokes", JSONArray())) }) { Text(tr("Clear brush strokes")) }
         }
       }
       Section("Tone") {
@@ -136,7 +137,7 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
         TextButton(onClick = {
           vm.edit(JSONObject().put("brightness", 0).put("contrast", 0).put("sharpen", 0).put("black", 0).put("white", 100))
-        }) { Text("Reset tone") }
+        }) { Text(tr("Reset tone")) }
       }
       Spacer(Modifier.height(24.dp))
     }
@@ -147,7 +148,7 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
 private fun Section(title: String, content: @Composable () -> Unit) {
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
     Column(Modifier.padding(16.dp)) {
-      Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+      Text(tr(title).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(bottom = 6.dp))
       content()
     }
@@ -179,7 +180,7 @@ private fun PhotoCanvas(vm: AppViewModel, tool: Tool) {
   val ink = MaterialTheme.colorScheme.primary
   Box(Modifier.fillMaxWidth().heightIn(max = 460.dp), contentAlignment = Alignment.Center) {
     Box(Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f)
-      .semantics { contentDescription = "Photo. ${tool.help}" }) {
+      .semantics { contentDescription = tr("Photo.") + " " + tr(tool.help) }) {
       if (bmp != null) Image(bmp, null, Modifier.matchParentSize())
       Canvas(Modifier.matchParentSize().pointerInput(tool) {
         fun frac(o: Offset) = Offset((o.x / size.width).coerceIn(0f, 1f), (o.y / size.height).coerceIn(0f, 1f))

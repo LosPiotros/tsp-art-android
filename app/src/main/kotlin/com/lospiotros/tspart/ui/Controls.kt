@@ -1,5 +1,6 @@
 package com.lospiotros.tspart.ui
 
+import com.lospiotros.tspart.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -94,7 +95,7 @@ private fun NumberField(f: Field, v: Double, enabled: Boolean, onChange: (Any) -
       suffix = { if (f.unit.isNotEmpty()) Text(f.unit) },
       isError = bad,
       supportingText = {
-        Text(if (bad) "Use a number from ${trimNumber(f.min ?: 0.0)} to ${trimNumber(f.max ?: 0.0)}" else f.help)
+        Text(if (bad) tr("Use a number from %s to %s").format(trimNumber(f.min ?: 0.0), trimNumber(f.max ?: 0.0)) else f.help)
       },
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
       modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.lospiotros.tspart.ui
 
+import com.lospiotros.tspart.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,25 +27,25 @@ fun PresetsDialog(vm: AppViewModel, onClose: () -> Unit) {
   var name by rememberSaveable { mutableStateOf("") }
   AlertDialog(
     onDismissRequest = onClose,
-    confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-    title = { Text("Presets") },
+    confirmButton = { TextButton(onClick = onClose) { Text(tr("Close")) } },
+    title = { Text(tr("Presets")) },
     text = {
       Column {
-        if (vm.presets.isEmpty()) Hint("No presets yet. Save the current drawing settings under a name.")
+        if (vm.presets.isEmpty()) Hint(tr("No presets yet. Save the current drawing settings under a name."))
         for (p in vm.presets.keys) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.applyPreset(p); onClose() }) { Text("Use") }
-            TextButton(onClick = { vm.deletePreset(p) }) { Text("Delete") }
+            TextButton(onClick = { vm.applyPreset(p); onClose() }) { Text(tr("Use")) }
+            TextButton(onClick = { vm.deletePreset(p) }) { Text(tr("Delete")) }
           }
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true,
+        OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("Name")) }, singleLine = true,
           modifier = Modifier.fillMaxWidth())
         TextButton(onClick = { vm.savePreset(name); name = "" }, enabled = name.isNotBlank()) {
-          Text("Save current settings")
+          Text(tr("Save current settings"))
         }
-        TextButton(onClick = { vm.resetDrawing(); onClose() }) { Text("Back to the default settings") }
+        TextButton(onClick = { vm.resetDrawing(); onClose() }) { Text(tr("Back to the default settings")) }
       }
     },
   )

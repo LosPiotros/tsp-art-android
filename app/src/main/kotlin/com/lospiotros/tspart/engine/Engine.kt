@@ -47,6 +47,7 @@ class Engine(private val context: Context) {
 
   suspend fun defaults() = call("defaults")
   suspend fun fields() = call("fields")
+  suspend fun translations(lang: String) = call("translations", lang)
   suspend fun board(settings: JSONObject) = call("board", settings.toString())
   suspend fun check(settings: JSONObject) = call("check", settings.toString())
   suspend fun openPicture(path: String) = call("open_picture", path, cacheDir())
