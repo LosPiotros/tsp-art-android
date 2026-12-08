@@ -1,0 +1,95 @@
+import java.util.Properties
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.chaquopy)
+}
+
+val localProps = Properties().apply {
+  val f = rootProject.file("local.properties")
+  if (f.isFile) f.inputStream().use { load(it) }
+}
+
+// The engine is the desktop TSP tool's Python code. It is never copied by hand: this task
+// copies only the engine modules at build time (no tests, no desktop window, no exe builds).
+val engineDir = rootProject.file(providers.gradleProperty("engineDir").get())
+val syncEngine = tasks.register<Sync>("syncEngine") {
+  from(engineDir) {
+    include("*.py", "styles/**/*.py")
+    exclude("tsp_gui.py", "win_drop.py", "ui_prefs.py", "**/__pycache__/**")
+  }
+  into(layout.buildDirectory.dir("engine"))
+  doFirst {
+    check(engineDir.resolve("core_export.py").isFile) {
+      "Engine not found at $engineDir (set engineDir in gradle.properties)"
+    }
+  }
+}
+
+android {
+  namespace = "com.lospiotros.tspart"
+  compileSdk {
+    version = release(37) { minorApiLevel = 2 }
+  }
+  defaultConfig {
+    applicationId = "com.lospiotros.tspart"
+    minSdk = 26
+    targetSdk = 37
+    versionCode = 1
+    versionName = "0.1-speedtest"
+    ndk {
+      // arm64-v8a = phones; x86_64 = the emulator on this PC
+      abiFilters += listOf("arm64-v8a", "x86_64")
+    }
+  }
+
+  buildTypes {
+    release {
+      isMinifyEnabled = false
+    }
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  buildFeatures {
+    compose = true
+  }
+}
+
+kotlin {
+  jvmToolchain(17)
+}
+
+chaquopy {
+  defaultConfig {
+    version = "3.10"
+    localProps.getProperty("chaquopy.buildPython")?.let { buildPython(it) }
+    pip {
+      install("numpy<1.25")
+      install("scipy==1.8.1")
+      install("opencv-python==4.5.1.48")
+      install("pillow==11.0.0")
+    }
+  }
+  sourceSets {
+    getByName("main") {
+      srcDir(layout.buildDirectory.dir("engine"))
+    }
+  }
+}
+
+// Every Chaquopy step that reads Python sources must run after the engine copy.
+tasks.matching { it.name.startsWith("merge") && it.name.contains("PythonSources") }
+  .configureEach { dependsOn(syncEngine) }
+tasks.named("preBuild") { dependsOn(syncEngine) }
+
+dependencies {
+  implementation(platform(libs.androidx.compose.bom))
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.material3)
+}

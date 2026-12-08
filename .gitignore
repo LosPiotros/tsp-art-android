@@ -1,7 +1,11 @@
 .venv*/
 __pycache__/
 *.pyc
+*.iml
 .gradle/
+.kotlin/
 build/
+/captures
 local.properties
 .idea/
+.cxx/
