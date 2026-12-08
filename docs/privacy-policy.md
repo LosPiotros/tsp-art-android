@@ -20,7 +20,8 @@ drawing there.
   to share it the next time it starts. It is only sent if you choose to share it.
 - **Plotter connection.** The CNCjs address and secret you type in are kept in the app's private
   storage on the phone, are left out of phone backups, and are only sent to that address.
-  "Forget" removes them.
+  "Forget" removes them. With an http:// address (usual for CNCjs at home), the login token and the
+  drawing travel unencrypted over your own network; use https:// if your CNCjs offers it.
 - **Notifications.** Used only to show progress while a drawing is being made.
 
 Uninstalling the app deletes everything it stored. Questions: <add your contact here>.

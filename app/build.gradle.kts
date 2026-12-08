@@ -20,9 +20,19 @@ val syncEngine = tasks.register<Sync>("syncEngine") {
     exclude("tsp_gui.py", "win_drop.py", "ui_prefs.py", "**/__pycache__/**")
   }
   into(layout.buildDirectory.dir("engine"))
+  val wanted = providers.gradleProperty("engineCommit").orNull
+  val actual = providers.exec {
+    commandLine("git", "-C", engineDir.absolutePath, "rev-parse", "HEAD")
+    isIgnoreExitValue = true
+  }.standardOutput.asText.map { it.trim() }
   doFirst {
     check(engineDir.resolve("core_export.py").isFile) {
       "Engine not found at $engineDir (set engineDir in gradle.properties)"
+    }
+    val head = runCatching { actual.get() }.getOrDefault("")
+    if (wanted != null && head != wanted) {
+      logger.warn("Engine at $engineDir is at ${head.ifBlank { "an unknown commit" }}, but this app was " +
+        "tested with $wanted (engineCommit in gradle.properties).")
     }
   }
 }

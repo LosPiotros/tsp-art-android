@@ -166,6 +166,7 @@ private fun LinkCard(vm: AppViewModel) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       SectionTitle("Send to plotter (CNCjs)")
       Hint(tr("Optional. With these, a finished drawing can be loaded straight into CNCjs on the plotter's computer. You still press Start in CNCjs."))
+      Hint(tr("Use it on your own network: an http:// address is not encrypted."))
       OutlinedTextField(url, { url = it }, label = { Text(tr("CNCjs address")) }, singleLine = true,
         placeholder = { Text("http://polargraph:8000") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())

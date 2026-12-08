@@ -1,4 +1,4 @@
-"""The app's one door into the engine (see docs/boundary-2026-12-08.md).
+"""The app's one door into the engine (see notes/boundary-2026-12-08.md).
 
 JSON and file paths in, JSON out. No drawing rules here: everything is the engine's.
 Large data (picture, mask, last line) stays in this module between calls.
