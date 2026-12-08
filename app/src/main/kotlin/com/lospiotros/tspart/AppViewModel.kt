@@ -26,6 +26,9 @@ import java.util.Locale
 private const val TAG = "TSPApp"
 
 /** Screen state. Settings are the engine's own JSON; only the keys the screen changes are set here. */
+/** Where the phone app starts differently from the PC tool (the engine's defaults stay as they are). */
+private val APP_DEFAULTS = JSONObject().put("margin", 10.0)   // a 10 mm white edge round the drawing
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
   private val engine = Engine(app)
 
@@ -59,7 +62,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       }
       when (val r = engine.fields()) {
         is EngineResult.Ok -> {
-          defaults = r.data.getJSONObject("defaults")
+          defaults = r.data.getJSONObject("defaults").also { d -> for (k in APP_DEFAULTS.keys()) d.put(k, APP_DEFAULTS.get(k)) }
           val fa = r.data.getJSONArray("fields")
           fields = List(fa.length()) { Field.from(fa.getJSONObject(it)).translated() }
           overrides = runCatching { JSONObject(prefs.getString("settings", "{}")!!) }.getOrDefault(JSONObject())
@@ -79,7 +82,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun isChanged(key: String) = overrides.has(key)
   val stipples: Int get() = (value("stipples") as? Number)?.toInt() ?: 30000
 
-  fun settings(): JSONObject = JSONObject(overrides.toString())
+  /** What the engine gets: the app's own defaults, then the user's changes. */
+  fun settings(): JSONObject = JSONObject(APP_DEFAULTS.toString()).also { o ->
+    for (k in overrides.keys()) o.put(k, overrides.get(k))
+  }
 
   /** Change one setting. A value equal to the engine default is stored as "not changed". */
   fun change(key: String, v: Any?, redraw: Boolean = true) {
