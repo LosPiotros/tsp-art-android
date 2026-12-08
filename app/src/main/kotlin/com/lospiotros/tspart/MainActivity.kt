@@ -99,6 +99,22 @@ import com.lospiotros.tspart.ui.zoomGestures
 import com.lospiotros.tspart.ui.zoomed
 import com.lospiotros.tspart.ui.visible
 import com.lospiotros.tspart.ui.TspTheme
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import com.lospiotros.tspart.ui.HistoryDialog
+import com.lospiotros.tspart.ui.StylePicker
+import com.lospiotros.tspart.ui.makeShareCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.cos
@@ -134,12 +150,12 @@ class MainActivity : ComponentActivity() {
     startActivity(Intent.createChooser(send, tr("Share report")))
   }
 
-  /** Send the one G-code file to another app (Drive, mail, a file manager, the plotter's PC...). */
-  private fun share(file: File?) {
+  /** Send a file (the one G-code file, or the share picture) to another app. */
+  private fun share(file: File?, type: String) {
     if (file == null) return
     val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
     val send = Intent(Intent.ACTION_SEND).apply {
-      type = "text/plain"
+      this.type = type
       putExtra(Intent.EXTRA_STREAM, uri)
       putExtra(Intent.EXTRA_TITLE, file.name)
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -150,16 +166,19 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (String) -> Unit) {
+private fun AppScreen(vm: AppViewModel, share: (File?, String) -> Unit, shareText: (String) -> Unit) {
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
     if (uri != null) vm.open(uri)
   }
   val pickPhoto = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
   var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+  var step by rememberSaveable { mutableStateOf(Step.Photo) }
   var menu by remember { mutableStateOf(false) }
   var presetsOpen by rememberSaveable { mutableStateOf(false) }
   var aboutOpen by rememberSaveable { mutableStateOf(false) }
+  var historyOpen by rememberSaveable { mutableStateOf(false) }
   var sendAsk by remember { mutableStateOf(false) }
   if (sendAsk) AlertDialog(
     onDismissRequest = { sendAsk = false },
@@ -169,6 +188,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
     dismissButton = { TextButton(onClick = { sendAsk = false }) { Text(tr("Cancel")) } },
   )
   if (aboutOpen) AboutDialog { aboutOpen = false }
+  if (historyOpen) HistoryDialog(vm) { historyOpen = false }
   var languageOpen by rememberSaveable { mutableStateOf(false) }
   if (languageOpen) LanguageDialog(vm::setLanguage) { languageOpen = false }
   val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -188,12 +208,30 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
       dismissButton = { TextButton(onClick = { CrashLog.dismiss(); crash = null }) { Text(tr("Close")) } },
     )
   }
+  // a new photo goes on to picking a style; a finished drawing to the Draw step
+  LaunchedEffect(vm.picture) { if (vm.picture != null && step == Step.Photo) step = Step.Style }
+  LaunchedEffect(vm.info) { if (vm.info != null) step = Step.Draw }
+
   val back = { screen = Screen.Main }
   when (screen) {
     Screen.Main -> Unit
     Screen.Plotter -> { PlotterScreen(vm, back); return }
     Screen.Edit -> if (vm.picture != null) { EditScreen(vm, back); return }
     Screen.Sim -> if (vm.info != null) { SimScreen(vm, back); return }
+  }
+  val shareCard: () -> Unit = {
+    scope.launch {
+      val info = vm.info; val drawing = vm.preview
+      if (info != null && drawing != null) {
+        val card = withContext(Dispatchers.IO) {
+          makeShareCard(File(context.cacheDir, "share"), drawing, vm.photoOnPaper ?: vm.picture, info, vm.styleName(vm.styleKey))
+        }
+        share(card, "image/png")
+      }
+    }
+  }
+  val panel = @Composable {
+    StepPanel(vm, step, pickPhoto, { screen = Screen.Edit }, { screen = Screen.Sim }, { sendAsk = true }, shareCard)
   }
 
   Scaffold(
@@ -206,6 +244,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
             IconButton(onClick = { menu = true }, enabled = vm.ready && !vm.busy,
               modifier = Modifier.semantics { contentDescription = tr("More") }) { Text(tr("⋮"), style = MaterialTheme.typography.titleLarge) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+              DropdownMenuItem(text = { Text(tr("History...")) }, onClick = { menu = false; historyOpen = true })
               DropdownMenuItem(text = { Text(tr("Open project...")) }, onClick = { menu = false; openDoc.launch(arrayOf("*/*")) })
               DropdownMenuItem(text = { Text(tr("Save project...")) }, enabled = vm.picture != null,
                 onClick = { menu = false; saveDoc.launch("${vm.pictureName}.tspart") })
@@ -217,39 +256,38 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
         },
       )
     },
-    bottomBar = { if (vm.picture != null) ActionBar(vm) { scope.launch { share(vm.export()) } } },
+    bottomBar = { if (vm.picture != null) ActionBar(vm) { scope.launch { share(vm.export(), "text/plain") } } },
   ) { inner ->
     if (vm.picture == null) {
-      EmptyState(Modifier.padding(inner), vm.ready, vm.status, pickPhoto)
-    } else {
-      val photoButtons = @Composable {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          OutlinedButton(onClick = pickPhoto, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text(tr("New photo")) }
-          OutlinedButton(onClick = { screen = Screen.Edit }, enabled = !vm.busy, modifier = Modifier.weight(1f)) { Text(tr("Edit photo")) }
-        }
-      }
-      BoxWithConstraints(Modifier.padding(inner).fillMaxSize()) {
-        if (maxWidth >= 840.dp) {
-          // tablet / unfolded: the sheet on the left, the settings beside it
-          Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1.1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-              Sheet(vm); photoButtons()
-              vm.info?.let { ResultCard(it, vm.link.isSet && !vm.link.busy, { sendAsk = true }) { screen = Screen.Sim } }
-              Spacer(Modifier.height(8.dp))
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-              SettingsCard(vm); Spacer(Modifier.height(8.dp))
-            }
+      EmptyState(Modifier.padding(inner), vm.ready, vm.status, pickPhoto) { historyOpen = true }
+      return@Scaffold
+    }
+    BoxWithConstraints(Modifier.padding(inner).fillMaxSize()) {
+      if (maxWidth >= 840.dp) {
+        // tablet / unfolded: the drawing on the left, the step's settings beside it
+        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+          Column(Modifier.weight(1.1f)) {
+            StepBar(step) { step = it }
+            Drawing(vm, Modifier.weight(1f).padding(vertical = 8.dp))
           }
-        } else {
-          Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            Sheet(vm); photoButtons()
-            vm.info?.let { ResultCard(it, vm.link.isSet && !vm.link.busy, { sendAsk = true }) { screen = Screen.Sim } }
-            SettingsCard(vm)
-            Spacer(Modifier.height(8.dp))
+          Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+            panel(); Spacer(Modifier.height(8.dp))
+          }
+        }
+      } else {
+        // phone: the drawing as big as it fits, the settings in a sheet that can be pulled up
+        val peek = maxHeight * 0.36f
+        val full = maxHeight * 0.88f
+        BottomSheetScaffold(
+          sheetPeekHeight = peek,
+          sheetContent = {
+            Column(Modifier.fillMaxWidth().heightIn(max = full).verticalScroll(rememberScrollState())
+              .padding(horizontal = 16.dp)) { panel(); Spacer(Modifier.height(16.dp)) }
+          },
+        ) {
+          Column(Modifier.fillMaxSize().padding(bottom = peek - 16.dp)) {
+            StepBar(step) { step = it }
+            Drawing(vm, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp))
           }
         }
       }
@@ -257,10 +295,164 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
   }
 }
 
+// ---------------------------------------------------------------- steps
+
+/** The four steps from photo to plot; each shows its own settings. */
+private enum class Step {
+  Photo, Style, Paper, Draw;
+  val title get() = when (this) { Photo -> tr("Photo"); Style -> tr("Style"); Paper -> tr("Paper"); Draw -> tr("Draw") }
+}
+
+@Composable
+private fun StepBar(step: Step, onPick: (Step) -> Unit) {
+  Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Step.entries.forEachIndexed { i, s ->
+      FilterChip(selected = s == step, onClick = { onPick(s) }, modifier = Modifier.weight(1f),
+        label = { Text("${i + 1} · ${s.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+    }
+  }
+}
+
+@Composable
+private fun StepPanel(
+  vm: AppViewModel, step: Step, pickPhoto: () -> Unit, onEdit: () -> Unit, onWatch: () -> Unit,
+  onSend: () -> Unit, onShareCard: () -> Unit,
+) {
+  val enabled = !vm.busy
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    when (step) {
+      Step.Photo -> {
+        SectionTitle(tr("Photo"))
+        Text(vm.pictureName, style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          OutlinedButton(onClick = pickPhoto, enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr("New photo")) }
+          OutlinedButton(onClick = onEdit, enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr("Edit photo")) }
+        }
+        Hint(tr("Crop, turn, brighten or cut out the background in Edit photo."))
+      }
+      Step.Style -> {
+        SectionTitle(tr("Style"))
+        StylePicker(vm)
+        Fields(vm, "drawing", skip = "line_style") {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.suggestDots() }, enabled = enabled) { Text(tr("Suggest for paper")) }
+          }
+        }
+      }
+      Step.Paper -> {
+        SectionTitle(tr("Paper"))
+        Fields(vm, "paper")
+      }
+      Step.Draw -> {
+        val info = vm.info
+        if (info == null) Hint(tr("Press Generate drawing to turn the photo into one line."))
+        else ResultCard(info, vm.link.isSet && !vm.link.busy, onSend, onWatch, onShareCard)
+      }
+    }
+  }
+}
+
+@Composable
+private fun Fields(vm: AppViewModel, group: String, skip: String = "", top: @Composable () -> Unit = {}) {
+  var more by rememberSaveable(group) { mutableStateOf(false) }
+  top()
+  for (f in vm.fields) {
+    if (f.group != group || f.key == skip || (f.advanced && !more) || !visible(f) { vm.value(it) }) continue
+    FieldControl(f, vm.value(f.key), !vm.busy) { vm.change(f.key, it) }
+  }
+  TextButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth()) {
+    Text(if (more) tr("Fewer options") else tr("More options"))
+  }
+}
+
+// ---------------------------------------------------------------- the drawing
+
+/**
+ * The sheet of paper: the preview or the drawing, the photo, or both with a slider between them.
+ * While Generate runs the dots appear on it as the engine places them. Pinch or double tap to zoom.
+ */
+@Composable
+private fun Drawing(vm: AppViewModel, modifier: Modifier) {
+  var mode by rememberSaveable { mutableStateOf(0) }            // 0 drawing, 1 photo, 2 compare
+  var split by rememberSaveable { mutableFloatStateOf(0.5f) }
+  val canCompare = vm.info != null && vm.photoOnPaper != null
+  val shown = if (mode == 2 && !canCompare) 0 else mode
+  val photo = vm.photoOnPaper ?: vm.picture
+  val live = vm.liveDots
+  val main = if (shown == 1 || vm.preview == null || live != null) photo else vm.preview
+  val bmp = rememberBitmap(main)
+  val photoBmp = rememberBitmap(if (shown == 2 || live != null) photo else null)
+  val ink = Color(0xFF1F2A44)
+  val z = remember { ZoomState() }
+  Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+      val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.707f
+      val w = minOf(maxWidth, maxHeight * ratio)
+      Box(
+        Modifier.size(w, w / ratio).shadow(10.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))
+          .background(Color.White)
+          .pointerInput(shown, z) {
+            if (shown != 2) return@pointerInput
+            // one finger on an unzoomed sheet moves the line between photo and drawing
+            awaitEachGesture {
+              awaitFirstDown(requireUnconsumed = false)
+              if (z.zoomed) return@awaitEachGesture
+              while (true) {
+                val e = awaitPointerEvent()
+                val p = e.changes.firstOrNull() ?: break
+                if (e.changes.count { it.pressed } != 1) break
+                split = ((p.position.x - z.pan.x) / z.zoom / size.width).coerceIn(0f, 1f)
+                p.consume()
+              }
+            }
+          }
+          .zoomGestures(z),
+        contentAlignment = Alignment.Center,
+      ) {
+        Box(Modifier.fillMaxSize().zoomed(z)) {
+          if (live != null) {
+            photoBmp?.let { Image(it, null, contentScale = ContentScale.Fit, alpha = 0.18f, modifier = Modifier.fillMaxSize()) }
+            Canvas(Modifier.fillMaxSize()) {
+              val pts = ArrayList<Offset>(live.size / 2)
+              for (i in 0 until live.size / 2) pts.add(Offset(live[2 * i] * size.width, live[2 * i + 1] * size.height))
+              drawPoints(pts, PointMode.Points, ink, strokeWidth = 1.6.dp.toPx() / z.zoom, cap = StrokeCap.Round)
+            }
+          } else {
+            if (bmp != null) Image(bmp, tr("Your drawing"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            if (shown == 2 && photoBmp != null) {
+              Image(photoBmp, tr("Photo"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
+                .drawWithContent { clipRect(right = size.width * split) { this@drawWithContent.drawContent() } })
+              Canvas(Modifier.fillMaxSize()) {
+                val x = size.width * split
+                drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), strokeWidth = 4.dp.toPx() / z.zoom)
+                drawLine(ink, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx() / z.zoom)
+              }
+            }
+          }
+        }
+        if (vm.previewBusy && shown != 1 && live == null) {
+          CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(22.dp), strokeWidth = 2.dp)
+        }
+      }
+    }
+    Spacer(Modifier.height(8.dp))
+    SingleChoiceSegmentedButtonRow {
+      val labels = listOfNotNull(if (vm.info != null) tr("Drawing") else tr("Preview"), tr("Photo"),
+        if (canCompare) tr("Compare") else null)
+      labels.forEachIndexed { i, label ->
+        SegmentedButton(selected = i == shown, onClick = { mode = i },
+          shape = SegmentedButtonDefaults.itemShape(i, labels.size), icon = {}) { Text(label, maxLines = 1) }
+      }
+    }
+  }
+}
+
+
 // ---------------------------------------------------------------- empty state
 
 @Composable
-private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick: () -> Unit) {
+private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick: () -> Unit, history: () -> Unit) {
   Column(
     modifier.fillMaxSize().padding(28.dp),
     verticalArrangement = Arrangement.Center,
@@ -281,6 +473,7 @@ private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick:
     Button(onClick = pick, enabled = ready, modifier = Modifier.fillMaxWidth().height(52.dp)) {
       Text(if (ready) tr("Choose a photo") else tr("Getting ready..."))
     }
+    if (ready) TextButton(onClick = history) { Text(tr("History...")) }
     if (!ready) {
       Spacer(Modifier.height(12.dp))
       Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -306,46 +499,10 @@ private fun Squiggle(modifier: Modifier) {
   }
 }
 
-// ---------------------------------------------------------------- the sheet of paper
-
-@Composable
-private fun Sheet(vm: AppViewModel) {
-  var showPhoto by rememberSaveable { mutableStateOf(false) }
-  val path = if (showPhoto || vm.preview == null) vm.picture else vm.preview
-  Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-    run {
-      val bmp = rememberBitmap(path)
-      val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.707f
-      val z = remember { ZoomState() }
-      Box(
-        Modifier.fillMaxWidth(0.92f).aspectRatio(ratio)
-          .shadow(10.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(Color.White)
-          .zoomGestures(z),
-        contentAlignment = Alignment.Center,
-      ) {
-        if (bmp != null) Image(bmp, tr("Your drawing"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().zoomed(z))
-        if (vm.previewBusy && !showPhoto) {
-          CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(22.dp), strokeWidth = 2.dp)
-        }
-      }
-    }
-    Spacer(Modifier.height(12.dp))
-    SingleChoiceSegmentedButtonRow {
-      val labels = listOf(if (vm.info != null) tr("Drawing") else tr("Preview"), tr("Photo"))
-      labels.forEachIndexed { i, label ->
-        SegmentedButton(
-          selected = (i == 1) == showPhoto, onClick = { showPhoto = i == 1 },
-          shape = SegmentedButtonDefaults.itemShape(i, labels.size), icon = {},
-        ) { Text(label) }
-      }
-    }
-  }
-}
-
 // ---------------------------------------------------------------- results
 
 @Composable
-private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, onWatch: () -> Unit) {
+private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, onWatch: () -> Unit, onShareCard: () -> Unit) {
   val errors = info.optJSONArray("area_errors")
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -366,7 +523,10 @@ private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, o
         Stat("Starts at", info.optString("start_point"), Modifier.weight(1f))
         Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
       }
-      OutlinedButton(onClick = onWatch, modifier = Modifier.fillMaxWidth()) { Text(tr("Watch it plot · zoom in")) }
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = onWatch, modifier = Modifier.weight(1f)) { Text(tr("Watch it plot")) }
+        OutlinedButton(onClick = onShareCard, modifier = Modifier.weight(1f)) { Text(tr("Share picture")) }
+      }
       if (canSend && (errors == null || errors.length() == 0)) {
         Button(onClick = onSend, modifier = Modifier.fillMaxWidth()) { Text(tr("Send to plotter")) }
       }
@@ -390,44 +550,6 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
     Text(tr(label), style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
     Text(value, style = MaterialTheme.typography.titleMedium.merge(Numbers))
-  }
-}
-
-// ---------------------------------------------------------------- settings
-
-@Composable
-private fun SettingsCard(vm: AppViewModel) {
-  val enabled = !vm.busy
-  var more by rememberSaveable { mutableStateOf(false) }
-  Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    elevation = CardDefaults.cardElevation(1.dp)) {
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      for ((group, title) in listOf("drawing" to tr("Drawing"), "paper" to tr("Paper"))) {
-        Section(title) {
-          if (group == "drawing") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Spacer(Modifier.weight(1f))
-              TextButton(onClick = { vm.suggestDots() }, enabled = enabled) { Text(tr("Suggest for paper")) }
-            }
-          }
-          for (f in vm.fields) {
-            if (f.group != group || (f.advanced && !more) || !visible(f) { vm.value(it) }) continue
-            FieldControl(f, vm.value(f.key), enabled) { vm.change(f.key, it) }
-          }
-        }
-      }
-      TextButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (more) tr("Fewer options") else tr("More options"))
-      }
-    }
-  }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-  Column(Modifier.padding(vertical = 8.dp)) {
-    SectionTitle(title)
-    content()
   }
 }
 

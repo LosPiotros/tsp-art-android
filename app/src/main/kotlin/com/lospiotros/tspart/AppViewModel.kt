@@ -213,7 +213,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   private var adviceFor = ""
 
   val styleKey get() = value("line_style")?.toString() ?: ""
-  fun styleName(key: String) = styles.firstOrNull { it.key == key }?.name ?: key
+  fun styleName(key: String) = tr(styles.firstOrNull { it.key == key }?.name ?: key)
 
   private suspend fun refreshAdvice() {
     val key = picture + prep.toString()
@@ -266,7 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     val png = preview?.substringBefore('?')?.let(::File)
     withContext(Dispatchers.IO) {
-      historyStore.finish(dir, png, pictureName, styleName(styleKey), info.optInt("stipples"), info.optInt("estimated_plot_min"))
+      historyStore.finish(dir, png, pictureName, styles.firstOrNull { it.key == styleKey }?.name ?: styleKey, info.optInt("stipples"), info.optInt("estimated_plot_min"))
     }
     history = withContext(Dispatchers.IO) { historyStore.entries() }
   }
