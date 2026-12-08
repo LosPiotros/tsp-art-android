@@ -14,7 +14,7 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
 import cv2
 
-PIC = sys.argv[1] if len(sys.argv) > 1 else r'C:/Users/aka76/Downloads/cat cutout small.png'
+PIC = sys.argv[1]  # path to a test picture
 DOTS = int(sys.argv[2]) if len(sys.argv) > 2 else 30000
 WORKERS = 4                    # like a phone
 

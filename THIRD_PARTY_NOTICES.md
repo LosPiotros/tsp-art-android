@@ -15,5 +15,5 @@ The app ships these open-source components (the same list is shown in the app un
 
 NumPy and SciPy binaries also contain OpenBLAS (BSD 3-Clause) and parts of LAPACK (BSD).
 
-The drawing engine (the "TSP art tool") is the owner's own code. **The app's own licence has not
-been chosen yet** – decide before publishing (for example MIT, GPL-3.0 or all rights reserved).
+The drawing engine (the "TSP art tool") is the owner's own code. The app itself is under the
+MIT licence (see LICENSE).

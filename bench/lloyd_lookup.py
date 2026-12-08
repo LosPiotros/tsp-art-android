@@ -8,7 +8,7 @@ from scipy import ndimage
 import cv2
 
 d = tempfile.mkdtemp()
-tspapp.open_picture(r'C:/Users/aka76/Downloads/cat cutout small.png', d)
+tspapp.open_picture(sys.argv[1], d)
 captured = {}
 orig = core_stipple.stipple
 def grab(dens, n, iters, *a, **k):
