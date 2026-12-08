@@ -26,3 +26,9 @@ Google can reset).
    Without the file the build still works but is unsigned.
 
 Before each upload raise `versionCode` (and `versionName`) in app/build.gradle.kts.
+
+## Checking the shrunk release on the emulator
+
+The release build is shrunk by R8 (`app/proguard-rules.pro` keeps what Python calls by name).
+To try it on the emulator before publishing: `.\gradlew.bat assembleRelease -PemulatorRelease=true`
+builds it with the emulator ABI and the debug key. Never upload that file.

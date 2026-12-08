@@ -39,6 +39,9 @@ val syncEngine = tasks.register<Sync>("syncEngine") {
 
 // Release tasks build the phone-only (arm64) app; everything else also includes the emulator ABI.
 val releaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+// -PemulatorRelease=true: a release build (shrunk by R8) that also runs on the emulator, signed
+// with the debug key. Only for checking the shrunk app; never for publishing.
+val emulatorRelease = providers.gradleProperty("emulatorRelease").orNull == "true"
 
 android {
   namespace = "com.lospiotros.tspart"
@@ -53,7 +56,7 @@ android {
     versionName = "0.2"
     ndk {
       // arm64-v8a = phones; x86_64 = the emulator on this PC (debug builds only)
-      abiFilters += if (releaseBuild) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
+      abiFilters += if (releaseBuild && !emulatorRelease) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
     }
   }
 
@@ -74,8 +77,10 @@ android {
   }
   buildTypes {
     release {
-      isMinifyEnabled = false
-      signingConfig = signingConfigs.findByName("upload")
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfig = if (emulatorRelease) signingConfigs.getByName("debug") else signingConfigs.findByName("upload")
     }
   }
   compileOptions {
