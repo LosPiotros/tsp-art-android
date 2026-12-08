@@ -27,6 +27,9 @@ val syncEngine = tasks.register<Sync>("syncEngine") {
   }
 }
 
+// Release tasks build the phone-only (arm64) app; everything else also includes the emulator ABI.
+val releaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
 android {
   namespace = "com.lospiotros.tspart"
   compileSdk {
@@ -39,14 +42,30 @@ android {
     versionCode = 1
     versionName = "0.2"
     ndk {
-      // arm64-v8a = phones; x86_64 = the emulator on this PC
-      abiFilters += listOf("arm64-v8a", "x86_64")
+      // arm64-v8a = phones; x86_64 = the emulator on this PC (debug builds only)
+      abiFilters += if (releaseBuild) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
     }
   }
 
+  // The signing key never lives in this repo. keystore.properties (storeFile, storePassword,
+  // keyAlias, keyPassword) is read from TSP_SIGNING (a path) or ~/.tsp-unbroken/keystore.properties.
+  // Without it the release is built unsigned.
+  val signingProps = Properties().apply {
+    val f = file(System.getenv("TSP_SIGNING") ?: "${System.getProperty("user.home")}/.tsp-unbroken/keystore.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+  }
+  signingConfigs {
+    if (signingProps.getProperty("storeFile") != null) create("upload") {
+      storeFile = file(signingProps.getProperty("storeFile"))
+      storePassword = signingProps.getProperty("storePassword")
+      keyAlias = signingProps.getProperty("keyAlias")
+      keyPassword = signingProps.getProperty("keyPassword")
+    }
+  }
   buildTypes {
     release {
       isMinifyEnabled = false
+      signingConfig = signingConfigs.findByName("upload")
     }
   }
   compileOptions {

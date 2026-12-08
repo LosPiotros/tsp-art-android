@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
       requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     }
     val smoke = intent.getIntExtra("smoke", 0)
-    if (smoke > 0 && savedInstanceState == null) vm.smoke(smoke, intent.getIntExtra("cancel_ms", 0).toLong())
+    if (BuildConfig.DEBUG && smoke > 0 && savedInstanceState == null) vm.smoke(smoke, intent.getIntExtra("cancel_ms", 0).toLong())
   }
 
   override fun onStop() { super.onStop(); vm.autosave() }

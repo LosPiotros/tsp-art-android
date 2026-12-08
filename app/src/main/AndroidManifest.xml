@@ -20,10 +20,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Developer speed test, started with adb only. -->
-        <activity
-            android:name=".SpeedTestActivity"
-            android:exported="true" />
         <service
             android:name=".GenerateService"
             android:exported="false"
