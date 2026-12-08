@@ -99,8 +99,7 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
   var t by remember(d) { mutableFloatStateOf(d?.seconds ?: 0f) }    // start on the finished drawing
   var playing by remember { mutableStateOf(false) }
   var speed by remember { mutableIntStateOf(300) }
-  var zoom by remember { mutableFloatStateOf(1f) }
-  var pan by remember { mutableStateOf(Offset.Zero) }
+  val z = remember { ZoomState(maxZoom = 40f) }
   LaunchedEffect(playing, speed, d) {
     if (!playing || d == null) return@LaunchedEffect
     if (t >= d.seconds) t = 0f
@@ -132,15 +131,9 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
           val part = remember { Path() }
           Canvas(Modifier.fillMaxSize()
             .semantics { contentDescription = tr("Drawing, %d percent plotted. Pinch to zoom.").format((100 * t / max(d.seconds, 1f)).toInt()) }
-            .pointerInput(Unit) {
-              detectTransformGestures { c, p, z, _ ->
-                // screen = (paper * fit + centre) * zoom + pan; keep the point under the fingers still
-                val nz = (zoom * z).coerceIn(1f, 40f)
-                pan = if (nz == 1f) Offset.Zero else c - (c - pan) * (nz / zoom) + p
-                zoom = nz
-              }
-            }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = 1f; pan = Offset.Zero }) }) {
+            .zoomGestures(z)) {
+            // screen = (paper * fit + centre) * zoom + pan
+            val zoom = z.zoom; val pan = z.pan
             val fit = min(size.width / d.paperW, size.height / d.paperH) * 0.96f
             val k = fit * zoom
             val ox = (size.width - d.paperW * fit) / 2 * zoom + pan.x

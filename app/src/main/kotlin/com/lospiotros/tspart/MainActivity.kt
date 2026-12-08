@@ -93,7 +93,10 @@ import com.lospiotros.tspart.ui.PlotterScreen
 import com.lospiotros.tspart.ui.PresetsDialog
 import com.lospiotros.tspart.ui.SectionTitle
 import com.lospiotros.tspart.ui.SimScreen
+import com.lospiotros.tspart.ui.ZoomState
 import com.lospiotros.tspart.ui.rememberBitmap
+import com.lospiotros.tspart.ui.zoomGestures
+import com.lospiotros.tspart.ui.zoomed
 import com.lospiotros.tspart.ui.visible
 import com.lospiotros.tspart.ui.TspTheme
 import kotlinx.coroutines.launch
@@ -313,12 +316,14 @@ private fun Sheet(vm: AppViewModel) {
     run {
       val bmp = rememberBitmap(path)
       val ratio = bmp?.let { it.width.toFloat() / it.height } ?: 0.707f
+      val z = remember { ZoomState() }
       Box(
         Modifier.fillMaxWidth(0.92f).aspectRatio(ratio)
-          .shadow(10.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(Color.White),
+          .shadow(10.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(Color.White)
+          .zoomGestures(z),
         contentAlignment = Alignment.Center,
       ) {
-        if (bmp != null) Image(bmp, tr("Your drawing"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        if (bmp != null) Image(bmp, tr("Your drawing"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().zoomed(z))
         if (vm.previewBusy && !showPhoto) {
           CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(22.dp), strokeWidth = 2.dp)
         }
