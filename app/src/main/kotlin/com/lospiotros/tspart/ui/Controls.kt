@@ -44,7 +44,28 @@ fun FieldControl(f: Field, value: Any?, enabled: Boolean, onChange: (Any) -> Uni
     "number" -> NumberField(f, (value as? Number)?.toDouble() ?: 0.0, enabled, onChange)
     "bool" -> SwitchField(f, value == true, enabled, onChange)
     "choice" -> ChoiceField(f, value?.toString(), enabled, onChange)
+    "text" -> TextSetting(f, value?.toString() ?: "", enabled, onChange)
   }
+}
+
+/** Free text (the signature). Applied on Done or when the field is left, like typed numbers. */
+@Composable
+private fun TextSetting(f: Field, v: String, enabled: Boolean, onChange: (Any) -> Unit) {
+  var text by remember(f.key, v) { mutableStateOf(v) }
+  val apply = { if (text.trim() != v) onChange(text.trim()) }
+  var focused by remember { mutableStateOf(false) }
+  OutlinedTextField(
+    value = text, enabled = enabled, singleLine = true,
+    onValueChange = { text = it.take(40) },
+    label = { Text(f.label) },
+    supportingText = { Text(if (text.trim() != v) tr("Press Done to use it.") else f.help) },
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+    keyboardActions = KeyboardActions(onDone = { apply() }),
+    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).onFocusChanged { s ->
+      if (focused && !s.isFocused) apply()
+      focused = s.isFocused
+    },
+  )
 }
 
 fun formatValue(f: Field, v: Double): String {
@@ -162,5 +183,6 @@ fun visible(f: Field, value: (String) -> Any?): Boolean =
   f.showIf.all { (k, vs) -> value(k)?.toString() in vs } && when (f.key) {
     "custom_w", "custom_h" -> value("paper") == "Custom"
     "border_gap" -> value("border") != "off"
+    "signature_size", "signature_font", "signature_at" -> value("signature")?.toString().orEmpty().isNotBlank()
     else -> true
   }

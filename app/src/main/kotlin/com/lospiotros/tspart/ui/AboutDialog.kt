@@ -23,6 +23,9 @@ private val NOTICES = listOf(
   "OpenCV 4.5.1" to "Apache 2.0",
   "Pillow 11.0.0" to "MIT-CMU (HPND)",
   "Kotlin, AndroidX, Jetpack Compose, Material 3" to "Apache 2.0",
+  "Hershey fonts (signature)" to "Hershey font licence. The Hershey Fonts were originally created by " +
+    "Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font " +
+    "data was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821",
 )
 
 @Composable

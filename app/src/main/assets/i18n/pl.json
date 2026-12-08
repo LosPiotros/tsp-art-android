@@ -21,6 +21,8 @@
  "Bed height": "Wysokość stołu",
  "Bed width": "Szerokość stołu",
  "Black point": "Punkt czerni",
+ "Bottom left": "Na dole po lewej",
+ "Bottom right": "Na dole po prawej",
  "Branches through the dots look organic.": "Gałęzie przez kropki wyglądają naturalnie.",
  "Brightness": "Jasność",
  "Brings out local detail (CLAHE).": "Wydobywa lokalne detale (CLAHE).",
@@ -99,6 +101,7 @@
  "Getting ready...": "Przygotowanie...",
  "Go home at the end": "Wróć do pozycji domowej na końcu",
  "Halftone": "Półtony",
+ "Handwriting": "Pismo odręczne",
  "Hanging plotter (polargraph)": "Ploter wiszący (polargraf)",
  "Harmonograph": "Harmonograf",
  "Higher keeps light areas lighter.": "Wyżej: jasne miejsca zostają jaśniejsze.",
@@ -223,6 +226,10 @@
  "Sharpen": "Wyostrzenie",
  "Short strokes along the shapes of the picture, more where it is dark.": "Krótkie kreski wzdłuż kształtów obrazu, więcej tam, gdzie ciemno.",
  "Show the whole photo (no crop)": "Całe zdjęcie (bez kadru)",
+ "Signature": "Podpis",
+ "Signature letters": "Litery podpisu",
+ "Signature place": "Miejsce podpisu",
+ "Signature size": "Wielkość podpisu",
  "Size": "Rozmiar",
  "Sketch": "Szkic",
  "Soft edge": "Miękka krawędź",
@@ -271,5 +278,6 @@
  "Y = 0 is at the bottom": "Y = 0 jest na dole",
  "Y of the top edge: on a polargraph 0 is home (negative is above), on a flatbed the far edge of the bed.": "Y górnej krawędzi: w polargrafie 0 to pozycja domowa (ujemne jest wyżej), w ploterze płaskim to daleka krawędź stołu.",
  "Your drawing": "Twój rysunek",
- "Your last drawing.": "Twój ostatni rysunek."
+ "Your last drawing.": "Twój ostatni rysunek.",
+ "Your name or initials, written under the drawing in the same line. Empty = none.": "Twoje imię lub inicjały, napisane pod rysunkiem tą samą linią. Puste = brak."
 }
