@@ -39,6 +39,9 @@ class PlotterLink(private val engine: Engine, private val prefs: SharedPreferenc
     } finally { busy = false }
   }
 
+  /** What CNCjs says right now (read only, one GET), or null when it cannot be reached. */
+  suspend fun state(): JSONObject? = (engine.plotterStatus(url, secret) as? EngineResult.Ok)?.data
+
   /** Load a G-code file into CNCjs. Returns the message for the status line. */
   suspend fun send(gcode: File, settings: JSONObject): String {
     busy = true

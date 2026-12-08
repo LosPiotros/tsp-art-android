@@ -25,6 +25,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -88,6 +90,7 @@ fun clock(sec: Float): String {
 }
 
 private val SPEEDS = listOf(10, 60, 300, 1000)
+private const val FOLLOW_MS = 3000L        // how often "Follow the plotter" asks CNCjs, as on the PC
 
 /** "Watch it plot": replays the exported line at the plotter's own pace; pinch to zoom. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +111,18 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
       val now = withFrameNanos { it }
       t = min(d.seconds, t + (now - last) / 1e9f * speed); last = now
       if (t >= d.seconds) playing = false
+    }
+  }
+  // Follow the plotter (read only): ask CNCjs every few seconds while this screen is open
+  var follow by remember { mutableStateOf(false) }
+  var followText by remember { mutableStateOf("") }
+  LaunchedEffect(follow, d) {
+    if (!follow || d == null) { followText = ""; return@LaunchedEffect }
+    while (true) {
+      val (text, sec) = vm.followPlotter()
+      followText = text
+      if (sec != null) { playing = false; t = min(sec, d.seconds) }
+      delay(FOLLOW_MS)
     }
   }
   val ink = MaterialTheme.colorScheme.primary
@@ -174,6 +189,13 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
                 shape = SegmentedButtonDefaults.itemShape(i, SPEEDS.size)) { Text("${sp}×") }
             }
           }
+        }
+        if (vm.link.isSet) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Follow the plotter"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = follow, onCheckedChange = { follow = it })
+          }
+          if (followText.isNotEmpty()) Hint(followText)
         }
         Hint(tr("Pinch to zoom, double-tap to see the whole sheet. The time is the plotter's own estimate."))
       }

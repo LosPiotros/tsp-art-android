@@ -31,6 +31,7 @@
  "Brings out local detail (CLAHE).": "Wydobywa lokalne detale (CLAHE).",
  "CNCjs address": "Adres CNCjs",
  "CNCjs answers, but no plotter port is open.": "CNCjs odpowiada, ale żaden port plotera nie jest otwarty.",
+ "CNCjs cannot be reached.": "Nie można połączyć się z CNCjs.",
  "CNCjs secret": "Sekret CNCjs",
  "Cancel": "Anuluj",
  "Cancelled.": "Anulowano.",
@@ -94,6 +95,7 @@
  "Flatbed plotter, A4 size": "Ploter płaski, rozmiar A4",
  "Flow-field hatching": "Kreskowanie polem przepływu",
  "Flowing": "Płynny",
+ "Follow the plotter": "Śledź ploter",
  "For the plot time estimate.": "Do szacowania czasu rysowania.",
  "Forget": "Zapomnij",
  "Frame": "Ramka",
@@ -157,6 +159,7 @@
  "My plotter": "Mój ploter",
  "Name": "Nazwa",
  "New photo": "Nowe zdjęcie",
+ "No G-code loaded in CNCjs.": "W CNCjs nie wczytano G-code.",
  "No presets yet. Save the current drawing settings under a name.": "Brak zapisanych ustawień. Zapisz obecne ustawienia rysunku pod nazwą.",
  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app.": "Nic nie opuszcza telefonu, chyba że sam to wyślesz: bez kont, reklam i śledzenia. Aplikacja łączy się z siecią tylko z Twoim ploterem (CNCjs), gdy używasz Wyślij do plotera. Zdjęcia, rysunki i ustawienia zostają w aplikacji.",
  "Off draws the whole photo again.": "Wyłączone rysuje znów całe zdjęcie.",
@@ -194,6 +197,7 @@
  "Play": "Odtwórz",
  "Plot time": "Czas rysowania",
  "Plot time.": "Czas rysowania.",
+ "Plotter:": "Ploter:",
  "Preset saved:": "Zapisano ustawienia:",
  "Preset:": "Ustawienia:",
  "Presets": "Zapisane ustawienia",
@@ -261,6 +265,7 @@
  "Suggest for paper": "Dobierz do papieru",
  "TSP Unbroken closed unexpectedly": "TSP Unbroken nieoczekiwanie się zamknął",
  "TSP Unbroken error report": "Raport błędu TSP Unbroken",
+ "That is another file: the simulator does not follow it.": "To inny plik: symulator go nie śledzi.",
  "The \"secret\" line in ~/.cncrc on the plotter's computer.": "Linia \\\"secret\\\" w ~/.cncrc na komputerze plotera.",
  "The Voronoi cell of every dot, shrunk.": "Komórka Woronoja każdej kropki, pomniejszona.",
  "The drawing is loaded into CNCjs, only if the plotter is idle. It does not start: check the pen and paper, then press Start in CNCjs.": "Rysunek zostanie wczytany do CNCjs, tylko jeśli ploter stoi. Nie rusza sam: sprawdź pisak i papier, potem naciśnij Start w CNCjs.",
@@ -291,5 +296,6 @@
  "Y of the top edge: on a polargraph 0 is home (negative is above), on a flatbed the far edge of the bed.": "Y górnej krawędzi: w polargrafie 0 to pozycja domowa (ujemne jest wyżej), w ploterze płaskim to daleka krawędź stołu.",
  "Your drawing": "Twój rysunek",
  "Your last drawing.": "Twój ostatni rysunek.",
- "Your name or initials, written under the drawing in the same line. Empty = none.": "Twoje imię lub inicjały, napisane pod rysunkiem tą samą linią. Puste = brak."
+ "Your name or initials, written under the drawing in the same line. Empty = none.": "Twoje imię lub inicjały, napisane pod rysunkiem tą samą linią. Puste = brak.",
+ "left": "zostało"
 }

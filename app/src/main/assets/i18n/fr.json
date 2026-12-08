@@ -37,6 +37,7 @@
  "Brings out local detail (CLAHE).": "Fait ressortir le détail local (CLAHE).",
  "CNCjs address": "Adresse CNCjs",
  "CNCjs answers, but no plotter port is open.": "CNCjs répond, mais aucun port de traceur n'est ouvert.",
+ "CNCjs cannot be reached.": "CNCjs est injoignable.",
  "CNCjs secret": "Secret CNCjs",
  "Cancel": "Annuler",
  "Cancelled.": "Annulé.",
@@ -107,6 +108,7 @@
  "Flow-field hatching (engraving)": "Hachures en champ de flux (gravure)",
  "Flowing": "Fluide",
  "Flowing (shorter line)": "Fluide (ligne plus courte)",
+ "Follow the plotter": "Suivre le traceur",
  "For the plot time estimate.": "Pour l'estimation du temps de tracé.",
  "Forget": "Oublier",
  "Frame": "Cadre",
@@ -178,6 +180,7 @@
  "My plotter": "Mon traceur",
  "Name": "Nom",
  "New photo": "Nouvelle photo",
+ "No G-code loaded in CNCjs.": "Aucun G-code chargé dans CNCjs.",
  "No presets yet. Save the current drawing settings under a name.": "Pas encore de préréglage. Enregistrez les réglages de dessin actuels sous un nom.",
  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app.": "Rien ne quitte votre téléphone sauf si vous l'envoyez : pas de compte, pas de pub, pas de pistage. L'app ne se connecte que pour joindre votre propre traceur (CNCjs) quand vous utilisez Envoyer au traceur. Photos, dessins et réglages restent dans l'app.",
  "Off": "Non",
@@ -218,6 +221,7 @@
  "Plain": "Simple",
  "Play": "Lire",
  "Plot time": "Temps de tracé",
+ "Plotter:": "Traceur :",
  "Portrait": "Portrait",
  "Preset saved:": "Préréglage enregistré :",
  "Preset:": "Préréglage :",
@@ -291,6 +295,7 @@
  "Suggest for paper": "Suggérer pour le papier",
  "TSP Unbroken closed unexpectedly": "TSP Unbroken s'est fermé de façon inattendue",
  "TSP Unbroken error report": "Rapport d'erreur TSP Unbroken",
+ "That is another file: the simulator does not follow it.": "C’est un autre fichier : le simulateur ne le suit pas.",
  "The \"secret\" line in ~/.cncrc on the plotter's computer.": "La ligne \"secret\" de ~/.cncrc sur l'ordinateur du traceur.",
  "The Voronoi cell of every dot, shrunk.": "La cellule de Voronoï de chaque point, rétrécie.",
  "The drawing is loaded into CNCjs, only if the plotter is idle. It does not start: check the pen and paper, then press Start in CNCjs.": "Le dessin est chargé dans CNCjs seulement si le traceur est inactif. Il ne démarre pas : vérifiez le stylo et le papier, puis appuyez sur Start dans CNCjs.",
@@ -326,5 +331,6 @@
  "Your drawing": "Votre dessin",
  "Your last drawing.": "Votre dernier dessin.",
  "Your name or initials, written under the drawing in the same line. Empty = none.": "Votre nom ou vos initiales, écrits sous le dessin dans la même ligne. Vide = aucun.",
- "dots": "points"
+ "dots": "points",
+ "left": "reste"
 }

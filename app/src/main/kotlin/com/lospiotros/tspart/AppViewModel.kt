@@ -16,6 +16,7 @@ import com.lospiotros.tspart.engine.Engine
 import com.lospiotros.tspart.engine.EngineResult
 import com.lospiotros.tspart.engine.ProgressSink
 import com.lospiotros.tspart.ui.SimData
+import com.lospiotros.tspart.ui.clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -316,6 +317,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Error -> status = r.message
       EngineResult.Cancelled -> Unit
     }
+  }
+
+  /** Following the plotter in the simulator (read only): a status line, and the simulator time
+   *  the plotter has reached when the file CNCjs has loaded is this drawing's G-code. */
+  suspend fun followPlotter(): Pair<String, Float?> {
+    val st = link.state() ?: return tr("CNCjs cannot be reached.") to null
+    if (!st.optBoolean("connected")) return tr("CNCjs answers, but no plotter port is open.") to null
+    val p = st.optJSONObject("progress") ?: return tr("No G-code loaded in CNCjs.") to null
+    val name = p.optString("name")
+    val line = tr("Plotter:") + " " + name + " · " + (100 * p.optDouble("fraction")).toInt() + " % · " +
+      p.optString("state") + " · " + tr("left") + " " + clock(p.optDouble("remaining_s").toFloat())
+    val r = engine.simTime(p.optInt("received"), name, pictureName) as? EngineResult.Ok
+    val sec = r?.data?.takeIf { it.optBoolean("match") }?.optDouble("seconds")?.toFloat()
+    return (if (sec == null) line + Char(10) + tr("That is another file: the simulator does not follow it.") else line) to sec
   }
 
   // ---- Pictures and .tspart projects

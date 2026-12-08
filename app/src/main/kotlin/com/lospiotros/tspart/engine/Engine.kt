@@ -59,6 +59,7 @@ class Engine(private val context: Context) {
   // Network calls: they never touch the open drawing, so they run beside the engine thread
   // and a slow CNCjs does not hold up previews.
   suspend fun plotterStatus(url: String, secret: String) = call("plotter_status", url, secret, on = Dispatchers.IO)
+  suspend fun simTime(received: Int, loadedName: String, name: String) = call("sim_time", received, loadedName, name)
   suspend fun sendToPlotter(url: String, secret: String, gcodePath: String, settings: JSONObject) =
     call("send_to_plotter", url, secret, gcodePath, settings.toString(), on = Dispatchers.IO)
   suspend fun simulate() = call("simulate", cacheDir())

@@ -349,6 +349,8 @@ def simulate(cache_dir, max_points=120000):
     P = np.asarray(pl['P_paper'], np.float64)
     feed = float(s['feed']) if pl.get('feeds') is None else pl['feeds']
     t = core_route.plot_times(P, feed, float(s['accel']), float(s['jdev']))
+    # for following the plotter: the G-code line of every point, and its time
+    _S['sim_lines'] = (_S['comp'], core_export.gcode_line_numbers(pl['P_work'], s), t)
     if len(P) > max_points:            # only thins what is drawn on screen; times stay exact
         keep = np.unique(np.r_[np.linspace(0, len(P) - 1, max_points).astype(int), len(P) - 1])
         P, t = P[keep], t[keep]
@@ -357,6 +359,23 @@ def simulate(cache_dir, max_points=120000):
     pw, ph = pl['paper']
     return {'bin': out, 'n': int(len(P)), 'paper': [pw, ph], 'seconds': float(t[-1]) if len(t) else 0.0,
             'pen_mm': float(s['pen_mm'])}
+
+
+@_reply
+def sim_time(received, loaded_name, name=''):
+    """Following the plotter: when the file CNCjs has loaded (loaded_name) is this drawing's
+    G-code, the simulator time (s) at line `received` (what CNCjs has sent so far). Fast; needs
+    simulate() first. {'match': False} for any other file."""
+    cache = _S.get('sim_lines')
+    if _S['comp'] is None or cache is None or cache[0] is not _S['comp']:
+        return {'match': False}
+    s = _S['settings']
+    expected = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, _S['comp']['stipples'])
+    if os.path.basename(str(loaded_name)) != expected + '.gcode':
+        return {'match': False}
+    _, lines, t = cache
+    i = int(np.clip(np.searchsorted(lines, int(received), 'right') - 1, 0, len(t) - 1))
+    return {'match': True, 'seconds': float(t[i])}
 
 
 @_reply

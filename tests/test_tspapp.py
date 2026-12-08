@@ -154,6 +154,14 @@ def test_project_round_trip(tmp_path):
     out = tmp_path / 'out'; out.mkdir()
     ok(tspapp.export(str(out), 'face', s))
     assert len(list(out.iterdir())) == 1
+    # following the plotter: line counts -> simulator time, only for this drawing's file
+    gname = os.path.basename(next(out.iterdir()))
+    lines = open(next(out.iterdir())).read().splitlines()
+    assert ok(tspapp.sim_time(0, gname, 'face'))['seconds'] == 0
+    mid = ok(tspapp.sim_time(len(lines) // 2, gname, 'face'))['seconds']
+    end = ok(tspapp.sim_time(len(lines), gname, 'face'))['seconds']
+    assert 0 < mid < end and abs(end - sim['seconds']) < 1e-3
+    assert not ok(tspapp.sim_time(10, 'other.gcode', 'face'))['match']
 
 
 

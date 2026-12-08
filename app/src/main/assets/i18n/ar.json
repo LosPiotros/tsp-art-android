@@ -37,6 +37,7 @@
  "Brings out local detail (CLAHE).": "يُبرز التفاصيل المحلية (CLAHE).",
  "CNCjs address": "عنوان CNCjs",
  "CNCjs answers, but no plotter port is open.": "CNCjs يستجيب، لكن لا يوجد منفذ راسمة مفتوح.",
+ "CNCjs cannot be reached.": "تعذّر الوصول إلى CNCjs.",
  "CNCjs secret": "سر CNCjs",
  "Cancel": "إلغاء",
  "Cancelled.": "تم الإلغاء.",
@@ -107,6 +108,7 @@
  "Flow-field hatching (engraving)": "تظليل بحقل التدفق (حفر)",
  "Flowing": "انسيابي",
  "Flowing (shorter line)": "انسيابي (خط أقصر)",
+ "Follow the plotter": "تتبّع الراسمة",
  "For the plot time estimate.": "لتقدير وقت الرسم.",
  "Forget": "نسيان",
  "Frame": "إطار",
@@ -178,6 +180,7 @@
  "My plotter": "راسمتي",
  "Name": "الاسم",
  "New photo": "صورة جديدة",
+ "No G-code loaded in CNCjs.": "لا يوجد G-code محمّل في CNCjs.",
  "No presets yet. Save the current drawing settings under a name.": "لا توجد إعدادات محفوظة بعد. احفظ إعدادات الرسم الحالية باسم.",
  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app.": "لا شيء يغادر هاتفك إلا إذا أرسلته: لا حساب، لا إعلانات، لا تتبّع. لا يتصل التطبيق بالإنترنت إلا للوصول إلى راسمتك الخاصة (CNCjs) عند استخدام الإرسال إلى الراسمة. الصور والرسومات والإعدادات تبقى في التطبيق.",
  "Off": "إيقاف",
@@ -218,6 +221,7 @@
  "Plain": "عادي",
  "Play": "تشغيل",
  "Plot time": "وقت الرسم",
+ "Plotter:": "الراسمة:",
  "Portrait": "عمودي",
  "Preset saved:": "تم حفظ الإعداد:",
  "Preset:": "الإعداد:",
@@ -291,6 +295,7 @@
  "Suggest for paper": "اقتراح حسب الورق",
  "TSP Unbroken closed unexpectedly": "أُغلق TSP Unbroken بشكل غير متوقع",
  "TSP Unbroken error report": "تقرير خطأ TSP Unbroken",
+ "That is another file: the simulator does not follow it.": "هذا ملف آخر: المحاكي لا يتتبّعه.",
  "The \"secret\" line in ~/.cncrc on the plotter's computer.": "سطر \"secret\" في ‎~/.cncrc‎ على حاسوب الراسمة.",
  "The Voronoi cell of every dot, shrunk.": "خلية فورونوي لكل نقطة، مصغّرة.",
  "The drawing is loaded into CNCjs, only if the plotter is idle. It does not start: check the pen and paper, then press Start in CNCjs.": "يُحمَّل الرسم في CNCjs فقط إذا كانت الراسمة متوقفة. لا يبدأ وحده: تحقق من القلم والورق، ثم اضغط Start في CNCjs.",
@@ -326,5 +331,6 @@
  "Your drawing": "رسمك",
  "Your last drawing.": "رسمك الأخير.",
  "Your name or initials, written under the drawing in the same line. Empty = none.": "اسمك أو أحرفك الأولى، تُكتب تحت الرسم بنفس الخط. فارغ = بلا توقيع.",
- "dots": "نقاط"
+ "dots": "نقاط",
+ "left": "متبقٍ"
 }

@@ -37,6 +37,7 @@
  "Brings out local detail (CLAHE).": "突出局部细节（CLAHE）。",
  "CNCjs address": "CNCjs 地址",
  "CNCjs answers, but no plotter port is open.": "CNCjs 有响应，但没有打开绘图仪端口。",
+ "CNCjs cannot be reached.": "无法连接 CNCjs。",
  "CNCjs secret": "CNCjs 密钥",
  "Cancel": "取消",
  "Cancelled.": "已取消。",
@@ -107,6 +108,7 @@
  "Flow-field hatching (engraving)": "流场排线（版画风）",
  "Flowing": "流畅",
  "Flowing (shorter line)": "流畅（线更短）",
+ "Follow the plotter": "跟随绘图仪",
  "For the plot time estimate.": "用于估算绘图时间。",
  "Forget": "忘记",
  "Frame": "边框",
@@ -178,6 +180,7 @@
  "My plotter": "我的绘图仪",
  "Name": "名称",
  "New photo": "新照片",
+ "No G-code loaded in CNCjs.": "CNCjs 中没有载入 G 代码。",
  "No presets yet. Save the current drawing settings under a name.": "还没有预设。用一个名称保存当前的绘图设置。",
  "Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter. Photos, drawings and settings stay in the app.": "除非你发送，否则什么都不会离开你的手机：无需账号，没有广告，没有跟踪。只有在你使用“发送到绘图仪”时，应用才会联网连接你自己的绘图仪（CNCjs）。照片、图画和设置都保存在应用内。",
  "Off": "关",
@@ -218,6 +221,7 @@
  "Plain": "普通",
  "Play": "播放",
  "Plot time": "绘图时间",
+ "Plotter:": "绘图仪：",
  "Portrait": "纵向",
  "Preset saved:": "预设已保存：",
  "Preset:": "预设：",
@@ -291,6 +295,7 @@
  "Suggest for paper": "按纸张建议",
  "TSP Unbroken closed unexpectedly": "TSP Unbroken 意外关闭",
  "TSP Unbroken error report": "TSP Unbroken 错误报告",
+ "That is another file: the simulator does not follow it.": "那是另一个文件：模拟器不跟随它。",
  "The \"secret\" line in ~/.cncrc on the plotter's computer.": "绘图仪电脑上 ~/.cncrc 中的 \"secret\" 一行。",
  "The Voronoi cell of every dot, shrunk.": "每个点的泰森多边形，缩小后画出。",
  "The drawing is loaded into CNCjs, only if the plotter is idle. It does not start: check the pen and paper, then press Start in CNCjs.": "只有在绘图仪空闲时，图画才会载入 CNCjs。它不会自动开始：检查笔和纸，然后在 CNCjs 中按“开始”。",
@@ -326,5 +331,6 @@
  "Your drawing": "你的图画",
  "Your last drawing.": "你上一次的图画。",
  "Your name or initials, written under the drawing in the same line. Empty = none.": "你的名字或缩写，用同一条线写在画的下方。留空 = 不写。",
- "dots": "点"
+ "dots": "点",
+ "left": "剩余"
 }
