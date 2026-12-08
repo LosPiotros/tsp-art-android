@@ -30,15 +30,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   private val engine = Engine(app)
 
   var ready by mutableStateOf(false); private set
-  var papers by mutableStateOf(listOf<String>()); private set
-  var styles by mutableStateOf(listOf<Pair<String, String>>()); private set   // key, label
-
-  // the settings the screen edits (everything else stays at the engine's default)
-  var stipples by mutableStateOf(30000); private set
-  var paper by mutableStateOf("A4"); private set
-  var landscape by mutableStateOf(false); private set
-  var style by mutableStateOf("flowing"); private set
-  var gamma by mutableFloatStateOf(2.5f); private set
+  /** How each setting is shown (from tspapp.fields); values and defaults are the engine's. */
+  var fields by mutableStateOf(listOf<Field>()); private set
+  private var defaults = JSONObject()
+  /** Only the settings the user changed; everything else stays at the engine default. Saved. */
+  private var overrides by mutableStateOf(JSONObject())
+  private val prefs = app.getSharedPreferences("tsp", android.content.Context.MODE_PRIVATE)
 
   var picture by mutableStateOf<String?>(null); private set     // display PNG path
   var preview by mutableStateOf<String?>(null); private set     // preview PNG path
@@ -57,16 +54,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
-      when (val r = engine.defaults()) {
+      when (val r = engine.fields()) {
         is EngineResult.Ok -> {
-          val s = r.data.getJSONObject("settings")
-          val c = r.data.getJSONObject("choices")
-          stipples = s.getInt("stipples"); paper = s.getString("paper")
-          landscape = s.getString("orientation") == "landscape"
-          style = s.getString("line_style"); gamma = s.getDouble("gamma").toFloat()
-          papers = List(c.getJSONArray("paper").length()) { c.getJSONArray("paper").getString(it) }
-          val ls = c.getJSONArray("line_style")
-          styles = List(ls.length()) { ls.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
+          defaults = r.data.getJSONObject("defaults")
+          val fa = r.data.getJSONArray("fields")
+          fields = List(fa.length()) { Field.from(fa.getJSONObject(it)) }
+          overrides = runCatching { JSONObject(prefs.getString("settings", "{}")!!) }.getOrDefault(JSONObject())
           ready = true
           status = "Pick a photo."
         }
@@ -76,16 +69,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
-  fun settings(): JSONObject = JSONObject()
-    .put("stipples", stipples).put("paper", paper)
-    .put("orientation", if (landscape) "landscape" else "portrait")
-    .put("line_style", style).put("gamma", gamma.toDouble())
+  /** The value shown for a setting: the user's, else the engine default. */
+  fun value(key: String): Any? = if (overrides.has(key)) overrides.get(key) else defaults.opt(key)
+  fun isChanged(key: String) = overrides.has(key)
+  val stipples: Int get() = (value("stipples") as? Number)?.toInt() ?: 30000
 
-  fun changeStipples(v: Int) { stipples = v; changed() }
-  fun changePaper(v: String) { paper = v; changed() }
-  fun changeLandscape(v: Boolean) { landscape = v; changed() }
-  fun changeStyle(v: String) { style = v; changed() }
-  fun changeGamma(v: Float) { gamma = v; changed() }
+  fun settings(): JSONObject = JSONObject(overrides.toString())
+
+  /** Change one setting. A value equal to the engine default is stored as "not changed". */
+  fun change(key: String, v: Any?, redraw: Boolean = true) {
+    val o = JSONObject(overrides.toString())
+    if (v == null || v == defaults.opt(key) || (v is Number && (defaults.opt(key) as? Number)?.toDouble() == v.toDouble())) o.remove(key)
+    else o.put(key, v)
+    overrides = o
+    prefs.edit().putString("settings", o.toString()).apply()
+    if (redraw) changed()
+  }
+
+  /** Back to the engine defaults for these keys (a group), or for everything. */
+  fun reset(keys: Collection<String>? = null) {
+    val o = JSONObject(overrides.toString())
+    (keys ?: o.keys().asSequence().toList()).forEach { o.remove(it) }
+    overrides = o
+    prefs.edit().putString("settings", o.toString()).apply()
+    changed()
+  }
+
+  /** Whole settings (e.g. a preset or a project): replaces all changes. */
+  fun replaceAll(values: JSONObject) {
+    overrides = JSONObject(values.toString())
+    prefs.edit().putString("settings", overrides.toString()).apply()
+    changed()
+  }
+
+  suspend fun problems(): List<String> = when (val r = engine.check(settings())) {
+    is EngineResult.Ok -> r.data.getJSONArray("problems").let { a -> List(a.length()) { a.getString(it) } }
+    is EngineResult.Error -> listOf(r.message)
+    EngineResult.Cancelled -> emptyList()
+  }
+
+  fun changeStipples(v: Int) = change("stipples", v)
+
+  // ---- My plotter screen
+  var board by mutableStateOf<JSONObject?>(null); private set
+  var settingsProblems by mutableStateOf(listOf<String>()); private set
+
+  /** Redraw the board sketch and re-check the settings with the engine. */
+  fun refreshBoard() = viewModelScope.launch {
+    settingsProblems = problems()
+    board = (engine.board(settings()) as? EngineResult.Ok)?.data
+  }
 
   /** Copy the picked picture into the app (Python can't read content:// addresses) and open it. */
   fun open(uri: Uri) = viewModelScope.launch {

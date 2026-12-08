@@ -1,0 +1,149 @@
+package com.lospiotros.tspart.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.lospiotros.tspart.AppViewModel
+import org.json.JSONArray
+import kotlin.math.max
+import kotlin.math.min
+
+/** "My plotter": the machine values the safety check uses, with a to-scale sketch of the board. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
+  BackHandler(onBack = onClose)
+  val fields = vm.fields.filter { it.group == "plotter" }
+  // re-check whenever a value changes (overrides is part of settings())
+  LaunchedEffect(vm.settings().toString()) { vm.refreshBoard() }
+  Scaffold(topBar = {
+    CenterAlignedTopAppBar(
+      title = { Text("My plotter", style = MaterialTheme.typography.titleLarge) },
+      navigationIcon = { TextButton(onClick = onClose) { Text("Done") } },
+    )
+  }) { inner ->
+    Column(
+      Modifier.padding(inner).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Text(
+        "These numbers describe your hanging pen plotter (polargraph). The app never saves G-code that " +
+          "leaves the safe area, so set them to match your machine.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      vm.board?.let { BoardSketch(it) }
+      if (vm.settingsProblems.isNotEmpty()) {
+        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
+          Text(vm.settingsProblems.joinToString("\n"), Modifier.padding(12.dp),
+            color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+      }
+      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp)) {
+          for (f in fields) {
+            FieldControl(f, vm.value(f.key), enabled = !vm.busy) { vm.change(f.key, it, redraw = false) }
+          }
+        }
+      }
+      OutlinedButton(onClick = { vm.reset(fields.map { it.key }) }, modifier = Modifier.fillMaxWidth()) {
+        Text("Reset plotter values to the defaults")
+      }
+      Spacer(Modifier.height(24.dp))
+    }
+  }
+}
+
+@Composable
+private fun BoardSketch(b: org.json.JSONObject) {
+  val area = b.getJSONArray("area").toDoubles()
+  val paper = b.getJSONArray("paper").toDoubles()
+  val home = b.getJSONArray("home").toDoubles()
+  val m28 = b.getDouble("m28")
+  val tension = b.getDouble("tension_y")
+  val inside = paper[0] >= area[0] && paper[2] <= area[2] && paper[1] >= area[1] && paper[3] <= area[3]
+  val ink = MaterialTheme.colorScheme.primary
+  val warn = MaterialTheme.colorScheme.error
+  val faint = MaterialTheme.colorScheme.outline
+  val ok = Color(0xFF2E7D5B)
+  // everything that must be visible, in machine mm
+  val minX = min(0.0, paper[0]) - 20; val maxX = max(m28, paper[2]) + 20
+  val minY = -30.0; val maxY = max(area[3], paper[3]) + 20
+  Column {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+      modifier = Modifier.fillMaxWidth().aspectRatio(((maxX - minX) / (maxY - minY)).toFloat().coerceIn(0.6f, 2f))
+        .semantics { contentDescription = if (inside) "Paper inside the safe area" else "Paper outside the safe area" }) {
+      Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+        val k = min(size.width / (maxX - minX), size.height / (maxY - minY)).toFloat()
+        fun p(x: Double, y: Double) = Offset(((x - minX) * k).toFloat(), ((y - minY) * k).toFloat())
+        fun r(a: List<Double>) = p(a[0], a[1]) to Size(((a[2] - a[0]) * k).toFloat(), ((a[3] - a[1]) * k).toFloat())
+        // safe area
+        r(area).let { (o, s) -> drawRect(ok.copy(alpha = 0.08f), o, s); drawRect(ok, o, s, style = Stroke(2f)) }
+        // steep-belt line
+        drawLine(faint, p(area[0], tension), p(area[2], tension), 1.5f,
+          pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+        // paper
+        r(paper).let { (o, s) ->
+          drawRect(Color.White, o, s)
+          drawRect(if (inside) ink else warn, o, s, style = Stroke(3f))
+        }
+        // belts from the motors to home, motors, home
+        drawLine(faint, p(0.0, 0.0), p(home[0], home[1]), 1.5f)
+        drawLine(faint, p(m28, 0.0), p(home[0], home[1]), 1.5f)
+        drawCircle(ink, 9f, p(0.0, 0.0)); drawCircle(ink, 9f, p(m28, 0.0))
+        drawCircle(warn, 6f, p(home[0], home[1]))
+      }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+      Legend(ok, "Safe area"); Legend(if (inside) ink else warn, "Paper"); Legend(warn, "Home")
+    }
+    if (!inside) {
+      Text("The paper is partly outside the safe area: drawings there will be refused.",
+        color = warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+    }
+  }
+}
+
+@Composable
+private fun Legend(c: Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+  Spacer(Modifier.size(10.dp).background(c, CircleShape))
+  Text("  $label", style = MaterialTheme.typography.labelMedium)
+}
+
+private fun JSONArray.toDoubles() = List(length()) { getDouble(it) }

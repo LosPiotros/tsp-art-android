@@ -55,3 +55,25 @@ def test_defaults_and_suggest(tmp_path):
     a4 = ok(tspapp.suggest('{"paper": "A4"}'))['stipples']
     a3 = ok(tspapp.suggest('{"paper": "A3"}'))['stipples']
     assert a3 > a4 > 0
+
+
+def test_fields_match_engine_defaults():
+    d = ok(tspapp.fields())
+    keys = [f['key'] for f in d['fields']]
+    assert len(keys) == len(set(keys))
+    for f in d['fields']:
+        assert f['key'] in d['defaults'], f['key']          # every control edits a real engine setting
+        v = d['defaults'][f['key']]
+        if f['kind'] == 'choice':
+            assert v in [c[0] for c in f['choices']], (f['key'], v)
+        if f['min'] is not None and f['kind'] != 'bool':
+            assert f['min'] <= v <= f['max'], (f['key'], v)
+    assert ok(tspapp.check('{}'))['problems'] == []
+    assert ok(tspapp.check('{"m28": 50}'))['problems']
+
+
+def test_board_sketch():
+    b = ok(tspapp.board('{}'))
+    x0, y0, x1, y1 = b['paper']
+    assert b['area'][0] < b['area'][2] and x1 - x0 == 210 and y1 - y0 == 297
+    assert abs((x0 + x1) / 2 - b['m28'] / 2) < 1e-6      # paper centred between the motors by default

@@ -73,7 +73,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.lospiotros.tspart.ui.FieldControl
+import com.lospiotros.tspart.ui.Hint
 import com.lospiotros.tspart.ui.Numbers
+import com.lospiotros.tspart.ui.PlotterScreen
+import com.lospiotros.tspart.ui.visible
 import com.lospiotros.tspart.ui.TspTheme
 import kotlinx.coroutines.launch
 import java.io.File
@@ -118,11 +122,14 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
     if (uri != null) vm.open(uri)
   }
   val pickPhoto = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+  var plotter by rememberSaveable { mutableStateOf(false) }
+  if (plotter) { PlotterScreen(vm) { plotter = false }; return }
 
   Scaffold(
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text("TSP Unbroken", style = MaterialTheme.typography.titleLarge) },
+        navigationIcon = { TextButton(onClick = { plotter = true }) { Text("My plotter") } },
         actions = {
           if (vm.picture != null) TextButton(onClick = pickPhoto, enabled = !vm.busy) { Text("New photo") }
         },
@@ -270,56 +277,30 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 
 // ---------------------------------------------------------------- settings
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsCard(vm: AppViewModel) {
   val enabled = !vm.busy
+  var more by rememberSaveable { mutableStateOf(false) }
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     elevation = CardDefaults.cardElevation(1.dp)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Section("Detail") {
-        Row(verticalAlignment = Alignment.Bottom) {
-          Text("%,d".format(vm.stipples), style = MaterialTheme.typography.headlineSmall.merge(Numbers))
-          Text("  dots", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 3.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Spacer(Modifier.weight(1f))
-          TextButton(onClick = { vm.suggestDots() }, enabled = enabled) { Text("Suggest for paper") }
-        }
-        Slider(value = vm.stipples.toFloat(), onValueChange = { vm.changeStipples((it / 1000).roundToInt() * 1000) },
-          valueRange = 1000f..100000f, enabled = enabled)
-        Hint("More dots: finer drawing, longer plot.")
-      }
-      Section("Contrast") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Slider(value = vm.gamma, onValueChange = { vm.changeGamma((it * 10).roundToInt() / 10f) },
-            valueRange = 0.5f..5f, enabled = enabled, modifier = Modifier.weight(1f))
-          Spacer(Modifier.width(12.dp))
-          Text("%.1f".format(vm.gamma), style = MaterialTheme.typography.titleMedium.merge(Numbers))
-        }
-        Hint("Higher keeps light areas lighter.")
-      }
-      Section("Paper") {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-          vm.papers.forEachIndexed { i, p ->
-            SegmentedButton(selected = p == vm.paper, onClick = { vm.changePaper(p) }, enabled = enabled,
-              shape = SegmentedButtonDefaults.itemShape(i, vm.papers.size), icon = {}) { Text(p) }
+      for ((group, title) in listOf("drawing" to "Drawing", "paper" to "Paper")) {
+        Section(title) {
+          if (group == "drawing") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Hint("More dots: finer drawing, longer plot.")
+              Spacer(Modifier.weight(1f))
+              TextButton(onClick = { vm.suggestDots() }, enabled = enabled) { Text("Suggest for paper") }
+            }
           }
-        }
-        Spacer(Modifier.height(8.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-          listOf("Portrait" to false, "Landscape" to true).forEachIndexed { i, (label, value) ->
-            SegmentedButton(selected = vm.landscape == value, onClick = { vm.changeLandscape(value) },
-              enabled = enabled, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(label) }
+          for (f in vm.fields) {
+            if (f.group != group || (f.advanced && !more) || !visible(f) { vm.value(it) }) continue
+            FieldControl(f, vm.value(f.key), enabled) { vm.change(f.key, it) }
           }
         }
       }
-      Section("Line style") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          for ((key, label) in vm.styles) {
-            FilterChip(selected = key == vm.style, onClick = { vm.changeStyle(key) }, label = { Text(label) },
-              enabled = enabled)
-          }
-        }
+      TextButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (more) "Fewer options" else "More options")
       }
     }
   }
@@ -333,10 +314,6 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     content()
   }
 }
-
-@Composable
-private fun Hint(text: String) =
-  Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 // ---------------------------------------------------------------- bottom action bar
 

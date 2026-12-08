@@ -1,0 +1,153 @@
+package com.lospiotros.tspart.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.lospiotros.tspart.Field
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** Shows one engine setting with the right control. `value` is the engine's or the user's. */
+@Composable
+fun FieldControl(f: Field, value: Any?, enabled: Boolean, onChange: (Any) -> Unit) {
+  when (f.kind) {
+    "int", "float" -> SliderField(f, (value as? Number)?.toDouble() ?: f.min ?: 0.0, enabled, onChange)
+    "number" -> NumberField(f, (value as? Number)?.toDouble() ?: 0.0, enabled, onChange)
+    "bool" -> SwitchField(f, value == true, enabled, onChange)
+    "choice" -> ChoiceField(f, value?.toString(), enabled, onChange)
+  }
+}
+
+fun formatValue(f: Field, v: Double): String {
+  val step = f.step ?: 1.0
+  return when {
+    f.kind == "int" -> "%,d".format(v.roundToLong())
+    step >= 1 -> "%.0f".format(v)
+    step >= 0.1 -> "%.1f".format(v)
+    else -> "%.2f".format(v)
+  } + if (f.unit.isNotEmpty()) " ${f.unit}" else ""
+}
+
+@Composable
+private fun SliderField(f: Field, v: Double, enabled: Boolean, onChange: (Any) -> Unit) {
+  val lo = f.min ?: 0.0
+  val hi = f.max ?: 1.0
+  val step = f.step ?: ((hi - lo) / 100)
+  Column(Modifier.padding(vertical = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(f.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+      Text(formatValue(f, v), style = MaterialTheme.typography.titleSmall.merge(Numbers))
+    }
+    Slider(
+      value = v.toFloat().coerceIn(lo.toFloat(), hi.toFloat()),
+      onValueChange = { x ->
+        val snapped = lo + ((x - lo) / step).roundToInt() * step
+        onChange(if (f.kind == "int") snapped.roundToInt() else (snapped * 1e6).roundToLong() / 1e6)
+      },
+      valueRange = lo.toFloat()..hi.toFloat(), enabled = enabled,
+      modifier = Modifier.semantics { contentDescription = "${f.label}: ${formatValue(f, v)}" },
+    )
+    if (f.help.isNotEmpty()) Hint(f.help)
+  }
+}
+
+@Composable
+private fun NumberField(f: Field, v: Double, enabled: Boolean, onChange: (Any) -> Unit) {
+  var text by remember(f.key, v) { mutableStateOf(trimNumber(v)) }
+  val parsed = text.replace(',', '.').toDoubleOrNull()
+  val bad = parsed == null || (f.min != null && parsed < f.min) || (f.max != null && parsed > f.max)
+  Column(Modifier.padding(vertical = 4.dp)) {
+    OutlinedTextField(
+      value = text, enabled = enabled, singleLine = true,
+      onValueChange = { t ->
+        text = t
+        t.replace(',', '.').toDoubleOrNull()?.let { x ->
+          if ((f.min == null || x >= f.min) && (f.max == null || x <= f.max)) onChange(x)
+        }
+      },
+      label = { Text(f.label) },
+      suffix = { if (f.unit.isNotEmpty()) Text(f.unit) },
+      isError = bad,
+      supportingText = {
+        Text(if (bad) "Use a number from ${trimNumber(f.min ?: 0.0)} to ${trimNumber(f.max ?: 0.0)}" else f.help)
+      },
+      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+      modifier = Modifier.fillMaxWidth(),
+    )
+  }
+}
+
+private fun trimNumber(v: Double): String =
+  if (v == v.roundToLong().toDouble()) v.roundToLong().toString() else "%s".format(v)
+
+@Composable
+private fun SwitchField(f: Field, v: Boolean, enabled: Boolean, onChange: (Any) -> Unit) {
+  Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(f.label, style = MaterialTheme.typography.bodyLarge)
+      if (f.help.isNotEmpty()) Hint(f.help)
+    }
+    Switch(checked = v, onCheckedChange = { onChange(it) }, enabled = enabled)
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceField(f: Field, v: String?, enabled: Boolean, onChange: (Any) -> Unit) {
+  Column(Modifier.padding(vertical = 4.dp)) {
+    Text(f.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
+    val short = f.choices.size <= 5 && f.choices.all { it.second.length <= 10 }
+    if (short) {
+      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        f.choices.forEachIndexed { i, (key, label) ->
+          SegmentedButton(selected = key == v, onClick = { onChange(key) }, enabled = enabled,
+            shape = SegmentedButtonDefaults.itemShape(i, f.choices.size), icon = {}) { Text(label, maxLines = 1) }
+        }
+      }
+    } else {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((key, label) in f.choices) {
+          FilterChip(selected = key == v, onClick = { onChange(key) }, label = { Text(label) }, enabled = enabled)
+        }
+      }
+    }
+    if (f.help.isNotEmpty()) Hint(f.help)
+  }
+}
+
+@Composable
+fun Hint(text: String) =
+  Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** Some settings only matter when another one is set (custom paper size, frame gap). */
+fun visible(f: Field, value: (String) -> Any?): Boolean = when (f.key) {
+  "custom_w", "custom_h" -> value("paper") == "Custom"
+  "border_gap" -> value("border") != "off"
+  "feed_dark" -> true
+  else -> true
+}

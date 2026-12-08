@@ -1,0 +1,32 @@
+package com.lospiotros.tspart
+
+import org.json.JSONObject
+
+/** How one engine setting is shown. Comes from tspapp.fields(); never holds a value or default. */
+data class Field(
+  val key: String,
+  val label: String,
+  val group: String,          // drawing, paper, plotter
+  val kind: String,           // int, float (slider), number (typed), bool, choice
+  val min: Double?,
+  val max: Double?,
+  val step: Double?,
+  val unit: String,
+  val help: String,
+  val choices: List<Pair<String, String>>,   // value, label
+  val advanced: Boolean,
+) {
+  companion object {
+    fun from(o: JSONObject) = Field(
+      key = o.getString("key"), label = o.getString("label"), group = o.getString("group"),
+      kind = o.getString("kind"),
+      min = o.optDouble("min").takeUnless { it.isNaN() }, max = o.optDouble("max").takeUnless { it.isNaN() },
+      step = o.optDouble("step").takeUnless { it.isNaN() },
+      unit = o.optString("unit"), help = o.optString("help"),
+      choices = o.optJSONArray("choices")?.let { a ->
+        List(a.length()) { a.getJSONArray(it).let { p -> p.get(0).toString() to p.getString(1) } }
+      } ?: emptyList(),
+      advanced = o.optBoolean("advanced"),
+    )
+  }
+}
