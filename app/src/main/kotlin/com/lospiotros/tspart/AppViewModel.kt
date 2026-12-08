@@ -148,8 +148,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun sendToPlotter() = viewModelScope.launch {
     if (busy || link.busy || !link.isSet) return@launch
     status = tr("Sending to the plotter...")
-    val file = export("send") ?: return@launch
-    status = link.send(file, settings())
+    val files = export("send") ?: return@launch
+    if (files.size != 1) {     // CNCjs holds one file; each pen is loaded by hand after a pen change
+      status = tr("Colour layers: share the files and load them into CNCjs one pen at a time.")
+      return@launch
+    }
+    status = link.send(files[0], settings())
   }
 
   // ---- Photo editing (crop, turn, mirror, cut-out, tone). Fractions of the turned, uncropped photo.
@@ -494,24 +498,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   /** Write the one G-code file into cache/<folder>, emptied first so old files never pile up.
    *  Null (with the engine's reason in the status line) when it is refused. */
-  suspend fun export(folder: String = "exports"): File? {
+  suspend fun export(folder: String = "exports"): List<File>? {
     val dir = File(app.cacheDir, folder)
     withContext(Dispatchers.IO) { dir.deleteRecursively(); dir.mkdirs() }
     return when (val r = engine.export(dir.absolutePath, pictureName)) {
-      is EngineResult.Ok -> File(r.data.getJSONObject("files").getString("gcode")).also {
-        status = tr("G-code saved:") + " " + it.name
+      is EngineResult.Ok -> filesOf(r.data, "gcode").also {
+        status = tr("G-code saved:") + " " + it.joinToString(", ") { f -> f.name }
       }
       is EngineResult.Error -> { status = r.message; null }
       EngineResult.Cancelled -> null
     }
   }
 
+  /** "gcode", "gcode_2", ... (one per colour pen) in plotting order. */
+  private fun filesOf(data: JSONObject, kind: String): List<File> {
+    val f = data.getJSONObject("files")
+    return generateSequence(1) { it + 1 }.map { if (it == 1) kind else "${kind}_$it" }
+      .takeWhile { f.has(it) }.map { File(f.getString(it)) }.toList()
+  }
+
   /** The drawing as an SVG for other plotter software, in cacheDir/exports (emptied first). */
-  suspend fun exportSvg(): File? {
+  suspend fun exportSvg(): List<File>? {
     val dir = File(app.cacheDir, "exports")
     withContext(Dispatchers.IO) { dir.deleteRecursively(); dir.mkdirs() }
     return when (val r = engine.exportSvg(dir.absolutePath, pictureName)) {
-      is EngineResult.Ok -> File(r.data.getJSONObject("files").getString("svg"))
+      is EngineResult.Ok -> filesOf(r.data, "svg")
       is EngineResult.Error -> { status = r.message; null }
       EngineResult.Cancelled -> null
     }

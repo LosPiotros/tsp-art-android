@@ -150,9 +150,20 @@ class MainActivity : ComponentActivity() {
     startActivity(Intent.createChooser(send, tr("Share report")))
   }
 
-  /** Send a file (the one G-code file, or the share picture) to another app. */
-  private fun share(file: File?, type: String) {
-    if (file == null) return
+  /** Send files to another app: the G-code (one file, or one per colour pen) or the share picture. */
+  private fun share(files: List<File>?, type: String) {
+    if (files.isNullOrEmpty()) return
+    if (files.size > 1) {
+      val uris = ArrayList(files.map { FileProvider.getUriForFile(this, "$packageName.files", it) })
+      val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        this.type = type
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      startActivity(Intent.createChooser(send, tr("Send") + " " + files.joinToString(", ") { it.name }))
+      return
+    }
+    val file = files[0]
     val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
     val send = Intent(Intent.ACTION_SEND).apply {
       this.type = type
@@ -166,7 +177,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppScreen(vm: AppViewModel, share: (File?, String) -> Unit, shareText: (String) -> Unit) {
+private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, shareText: (String) -> Unit) {
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -229,7 +240,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?, String) -> Unit, shareTex
         val card = withContext(Dispatchers.IO) {
           makeShareCard(File(context.cacheDir, "share"), drawing, vm.photoOnPaper ?: vm.picture, info, vm.styleName(vm.styleKey))
         }
-        share(card, "image/png")
+        share(listOfNotNull(card), "image/png")
       }
     }
   }
@@ -533,8 +544,13 @@ private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, o
         Stat("Starts at", info.optString("start_point"), Modifier.weight(1f))
         Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
       }
+      val pens = info.optString("pens")
+      if (pens.isNotEmpty()) {
+        Text(tr("Colour layers, one G-code file per pen, in this order: %s. Plot them one after another on the same paper and change the pen between files. Time and line are for all pens.").format(pens),
+          style = MaterialTheme.typography.bodyMedium)
+      }
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = onWatch, modifier = Modifier.weight(1f)) { Text(tr("Watch it plot")) }
+        if (pens.isEmpty()) OutlinedButton(onClick = onWatch, modifier = Modifier.weight(1f)) { Text(tr("Watch it plot")) }
         OutlinedButton(onClick = onShareCard, modifier = Modifier.weight(1f)) { Text(tr("Share picture")) }
       }
       if (canSend && (errors == null || errors.length() == 0)) {

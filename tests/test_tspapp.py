@@ -108,6 +108,29 @@ def test_edit_view_and_cut_out(tmp_path):
     assert d['has_mask'] and d['prep']['cutout'] and (d['w'], d['h']) == (200, 160)
 
 
+def test_colour_layers(tmp_path):
+    pic = np.full((200, 150, 3), 250, np.uint8)
+    pic[20:100, 20:130] = (200, 30, 40)            # red top
+    pic[110:190, 20:130] = (30, 30, 35)            # black bottom
+    p = tmp_path / 'flag.png'; Image.fromarray(pic).save(p)
+    ok(tspapp.open_picture(str(p), str(tmp_path)))
+    s = json.dumps({'stipples': 3000, 'generations': 3, 'pens': 'black, red'})
+    d = ok(tspapp.generate(s, None, None, str(tmp_path)))
+    assert d['info']['pens'] == 'black, red' and os.path.isfile(d['png'])
+    out = tmp_path / 'out'; out.mkdir()
+    files = ok(tspapp.export(str(out), 'flag', s))['files']
+    assert sorted(files) == ['gcode', 'gcode_2'] and len(list(out.iterdir())) == 2
+    assert '1-black' in files['gcode'] and '2-red' in files['gcode_2']
+    for f in files.values():                       # each file is one single line
+        lines = open(f).read().split()
+        assert lines[-1] == 'M2' and not any(w in lines for w in ('M3', 'M5', 'G2', 'G3'))
+    svgs = ok(tspapp.export_svg(str(out), 'flag', s))['files']
+    assert len(svgs) == 2
+    assert 'colour layers' in tspapp.simulate(str(tmp_path))
+    one = json.dumps({'stipples': 3000, 'generations': 3})       # pens cleared: generate again first
+    assert json.loads(tspapp.export(str(out), 'flag', one))['status'] == 'error'
+
+
 def test_project_round_trip(tmp_path):
     yy, xx = np.mgrid[0:200, 0:150]
     pic = (255 - 200 * np.exp(-((xx - 75) ** 2 + (yy - 100) ** 2) / 3000)).astype(np.uint8)

@@ -9,6 +9,7 @@ import os
 import time
 import traceback
 
+import colour
 import core_defaults
 import core_export
 import core_fields
@@ -20,7 +21,7 @@ import numpy as np
 import machine
 import project_file
 
-_S = {'path': None, 'photo': None, 'prep': {}, 'mask': None, 'comp': None, 'settings': {}}
+_S = {'path': None, 'photo': None, 'prep': {}, 'mask': None, 'comp': None, 'layers': None, 'settings': {}}
 
 
 def _reply(fn):
@@ -67,6 +68,35 @@ def _gray():
     p = {**core_defaults.PREP_DEFAULTS, **_S['prep']}
     im = core_image.orient(_S['photo'], p['rotate'], p['flip'])
     return core_image.prepare(im, p, _S['mask'])
+
+
+def _rgb():
+    """The prepared photo in colour, for colour layers (same edits as _gray)."""
+    p = {**core_defaults.PREP_DEFAULTS, **_S['prep']}
+    return core_image.prepare_rgb(core_image.orient(_S['photo'], p['rotate'], p['flip']), p, _S['mask'])
+
+
+def _layers(s):
+    """The colour layers generated for these pens, or None (one pen, or not generated)."""
+    L = _S.get('layers')
+    if not L or colour.parse_pens(s['pens']) != colour.parse_pens(_S['settings'].get('pens', '')):
+        return None
+    return L
+
+
+def _place_layers(layers, s):
+    """Every layer placed, and one info for them all (line and time added up)."""
+    placed = [core_export.place(c, s) for c in layers]
+    info = dict(placed[0]['info'])
+    info.update(
+        stipples=sum(c['stipples'] for c in layers),
+        line_length_m=round(sum(p['info']['line_length_m'] for p in placed), 1),
+        estimated_plot_min=sum(p['info']['estimated_plot_min'] for p in placed),
+        long_jumps=sum(p['info']['long_jumps'] for p in placed),
+        area_errors=[e for p in placed for e in p['info']['area_errors']],
+        area_warnings=[w for p in placed for w in p['info']['area_warnings']],
+        pens=', '.join(c['pen'][0] for c in layers))
+    return placed, info
 
 
 @_reply
@@ -177,7 +207,7 @@ def suggest(settings_json):
 def open_picture(path, cache_dir, display_side=1600):
     """Open once (EXIF turn here only). Writes a display PNG Kotlin shows."""
     im = core_image.load_photo(path)
-    _S.update(path=path, photo=im, prep={}, mask=None, comp=None, faces=None)
+    _S.update(path=path, photo=im, prep={}, mask=None, comp=None, layers=None, faces=None)
     out = os.path.join(cache_dir, 'display.png')
     core_image.shrink(im, display_side).save(out)
     return {'w': im.width, 'h': im.height, 'display_png': out}
@@ -195,7 +225,7 @@ def set_edits(edits_json):
         _S['mask'] = None
         _S['faces'] = None
     _S['prep'] = {**old, **new}
-    _S['comp'] = None
+    _S['comp'] = _S['layers'] = None
     return {'prep': _S['prep']}
 
 
@@ -281,9 +311,21 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
     a picture of the finished drawing at its real pen width (4 px per mm), and the dots while
     they are placed (see _dots_reporter)."""
     s = _settings(settings_json)
+    if colour.parse_pens(s['pens']):         # colour layers: one line per pen
+        layers = core_layers.compute_layers(_rgb(), s, progress=_throttled(progress), cancel=cancel)
+        _S.update(comp=None, layers=layers, settings=s, comp_prep=dict(_S['prep']))
+        placed, info = _place_layers(layers, s)
+        out = {'info': info}
+        if cache_dir:
+            pw, ph = placed[0]['paper']
+            png = os.path.join(cache_dir, 'drawing.png')
+            core_layers.mix_render([p['P_paper'] for p in placed], [c['pen'] for c in layers], pw, ph,
+                                   float(s['pen_mm']), px_per_mm=4).save(png)
+            out['png'] = png
+        return out
     comp = core_export.compute(_gray(), s, progress=_throttled(progress), cancel=cancel,
                                on_dots=_dots_reporter(progress, s, cache_dir))
-    _S.update(comp=comp, settings=s, comp_prep=dict(_S['prep']))
+    _S.update(comp=comp, layers=None, settings=s, comp_prep=dict(_S['prep']))
     pl = core_export.place(comp, s)
     out = {'info': pl['info']}
     if cache_dir:
@@ -298,6 +340,8 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
 def simulate(cache_dir, max_points=120000):
     """The line exactly as it will be exported, for the plot simulator: a float32 file of
     (x mm, y mm, seconds) per point, paper millimetres, time as the plotter's planner would take."""
+    if _S['comp'] is None and _S.get('layers'):
+        raise ValueError('The plot simulator shows one pen. It is not available for colour layers.')
     if _S['comp'] is None:
         raise ValueError('Generate the drawing first.')
     s = _S['settings']
@@ -347,7 +391,7 @@ def open_project(path, cache_dir, display_side=1600):
         f.write(d['picture'])
     im = core_image.load_photo(pic)
     prep = {k: v for k, v in d['prep'].items() if k in core_defaults.PREP_DEFAULTS}
-    _S.update(path=pic, photo=im, prep=prep, mask=d['mask'], comp=None, comp_prep=None, faces=None)
+    _S.update(path=pic, photo=im, prep=prep, mask=d['mask'], comp=None, layers=None, comp_prep=None, faces=None)
     out = os.path.join(cache_dir, 'display.png')
     core_image.shrink(im, display_side).save(out)
     known = {k: v for k, v in d['fields'].items() if k in core_defaults.DEFAULTS}
@@ -383,6 +427,19 @@ def export(out_dir, name='', settings_json=None):
     """One file: the G-code, written by the engine's own writer. Refused (error, nothing
     written) when the line leaves the machine's safe area, as on the PC. `name` is the
     picture's name without extension; the engine adds dots and paper."""
+    s = _settings(settings_json) if settings_json else dict(_S['settings'])
+    layers = _layers(s) if _S['comp'] is None else None
+    if layers:          # colour layers: one G-code file per pen, each its own single line
+        placed, info = _place_layers(layers, s)
+        if info['area_errors']:
+            raise ValueError('No G-code written: ' + ' '.join(info['area_errors']))
+        base = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, info['stipples'])
+        files = {}
+        for i, (c, pl) in enumerate(zip(layers, placed)):
+            path = os.path.join(out_dir, core_layers.layer_name(base, i, c['pen'][0]) + '.gcode')
+            core_export.write_text_atomic(path, '\n'.join(core_export.gcode_lines(pl['P_work'], s, pl['feeds'])) + '\n')
+            files['gcode' if i == 0 else f'gcode_{i + 1}'] = path
+        return {'files': files, 'info': info}
     fname, text, info = _gcode(name, settings_json)
     path = os.path.join(out_dir, fname)
     core_export.write_text_atomic(path, text)
@@ -393,9 +450,20 @@ def export(out_dir, name='', settings_json=None):
 def export_svg(out_dir, name='', settings_json=None):
     """The drawing on its paper as an SVG in mm, for other plotter software (Inkscape, vpype,
     AxiDraw). It is not machine G-code, so the plotter's safe area does not apply."""
+    s = _settings(settings_json) if settings_json else dict(_S['settings'])
+    layers = _layers(s) if _S['comp'] is None else None
+    if layers:          # one SVG per pen, like the G-code
+        placed, info = _place_layers(layers, s)
+        base = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, info['stipples'])
+        files = {}
+        for i, (c, pl) in enumerate(zip(layers, placed)):
+            pw, ph = pl['paper']
+            path = os.path.join(out_dir, core_layers.layer_name(base, i, c['pen'][0]) + '.svg')
+            core_export.write_svg(path, pl['P_paper'], pw, ph, float(s['pen_mm']))
+            files['svg' if i == 0 else f'svg_{i + 1}'] = path
+        return {'files': files}
     if _S['comp'] is None:
         raise ValueError('Generate the drawing first.')
-    s = _settings(settings_json) if settings_json else dict(_S['settings'])
     pl = core_export.place(_S['comp'], s)
     base = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, _S['comp']['stipples'])
     pw, ph = pl['paper']

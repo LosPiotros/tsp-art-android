@@ -51,7 +51,7 @@ object DebugTools {
     }
     job.join()
     Log.i(TAG, "SMOKE generate status='${vm.status}' info=${vm.info}")
-    val file = vm.export()
-    Log.i(TAG, "SMOKE export file=${file?.name} status='${vm.status}'")
+    val files = vm.export()
+    Log.i(TAG, "SMOKE export files=${files?.joinToString { it.name }} status='${vm.status}'")
   }
 }
