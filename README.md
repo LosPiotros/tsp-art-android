@@ -23,9 +23,13 @@ visits every dot once (the travelling salesman problem, TSP). The result is one 
 
 ## Features
 
-- 19 line styles in five groups: dots and lines, halftone, one curve, sketch, and art that needs no photo
+- 21 line styles in five groups: dots and lines, halftone, one curve, sketch (now with silhouette fill and strong outline), and art that needs no photo
 - Live dots while the drawing is made, a before/after slider, and a replay of the plot with real timing
-- Exports **one G-code file**, or loads it into CNCjs on the plotter's computer (you still press Start)
+- Exports **one G-code file** (one per pen with colour pens), an SVG for other plotter software, or loads it into CNCjs on the plotter's computer (you still press Start)
+- Follow the plotter: Watch it plot shows how far the real plot is (read-only, never starts a plot)
+- Machine profiles: hanging polargraph or flatbed XY plotter (A4 / A3 bed)
+- Signature: your name or initials in a single-stroke Hershey font, joined into the same line
+- Borders and colour layers (one line per pen)
 - Never writes G-code outside the plotter's safe area
 - History of your last 15 drawings, and a share picture with the drawing, photo and stats
 - English, 中文, हिन्दी, Español, Français, العربية, Português, Polski
