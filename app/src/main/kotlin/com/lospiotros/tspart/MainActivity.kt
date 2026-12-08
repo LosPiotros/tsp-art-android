@@ -80,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.lospiotros.tspart.ui.AboutDialog
 import com.lospiotros.tspart.ui.EditScreen
 import com.lospiotros.tspart.ui.FieldControl
 import com.lospiotros.tspart.ui.Hint
@@ -144,6 +145,8 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
   var screen by rememberSaveable { mutableStateOf("main") }
   var menu by remember { mutableStateOf(false) }
   var presetsOpen by rememberSaveable { mutableStateOf(false) }
+  var aboutOpen by rememberSaveable { mutableStateOf(false) }
+  if (aboutOpen) AboutDialog { aboutOpen = false }
   val saveDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
     if (uri != null) vm.saveProject(uri)
   }
@@ -181,6 +184,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit, shareText: (Stri
               DropdownMenuItem(text = { Text(tr("Save project...")) }, enabled = vm.picture != null,
                 onClick = { menu = false; saveDoc.launch("${vm.pictureName}.tspart") })
               DropdownMenuItem(text = { Text(tr("Presets...")) }, onClick = { menu = false; presetsOpen = true })
+              DropdownMenuItem(text = { Text(tr("About")) }, onClick = { menu = false; aboutOpen = true })
             }
           }
         },

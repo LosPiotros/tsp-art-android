@@ -82,6 +82,12 @@ private val APP_PL = mapOf(
   "Sorry about that. Your settings are kept. You can share the error report, for example with the developer, to help fix it." to
     "Przepraszamy. Ustawienia zostały zachowane. Możesz udostępnić raport błędu, np. autorowi, aby pomóc go naprawić.",
   "Share report" to "Udostępnij raport",
+  "About" to "O aplikacji",
+  "One photo, one continuous line, for your pen plotter." to "Jedno zdjęcie, jedna ciągła linia, dla Twojego plotera.",
+  "Privacy" to "Prywatność",
+  "Nothing leaves your phone: the app has no internet access, no account, no ads and no tracking. Photos, drawings and settings stay in the app until you share a file yourself." to
+    "Nic nie opuszcza telefonu: aplikacja nie ma dostępu do internetu, kont, reklam ani śledzenia. Zdjęcia, rysunki i ustawienia zostają w aplikacji, dopóki sam nie udostępnisz pliku.",
+  "Open-source software" to "Oprogramowanie open source",
   // presets
   "No presets yet. Save the current drawing settings under a name." to
     "Brak zapisanych ustawień. Zapisz obecne ustawienia rysunku pod nazwą.",
