@@ -1,5 +1,7 @@
 # TSP Unbroken
 
+[![build](https://github.com/LosPiotros/tsp-art-android/actions/workflows/build.yml/badge.svg)](https://github.com/LosPiotros/tsp-art-android/actions/workflows/build.yml)
+
 An Android app that turns a photo into **one unbroken line** that a pen plotter can draw.
 
 <p>
