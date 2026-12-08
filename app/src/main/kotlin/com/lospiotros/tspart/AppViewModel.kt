@@ -104,6 +104,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   private fun displayName(uri: Uri): String? =
     getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
       ?.use { c -> if (c.moveToFirst()) c.getString(0)?.substringBeforeLast('.') else null }
+      // the photo picker hides real file names and reports only a number
+      ?.takeUnless { it.isBlank() || it.all(Char::isDigit) }
 
   suspend fun openFile(file: File) {
     when (val r = engine.openPicture(file.absolutePath)) {
@@ -135,13 +137,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     previewJob = viewModelScope.launch {
       delay(delayMs)
       previewBusy = true
-      val r = engine.preview(settings(), quick = false, cancel = token)
-      if (previewCancel === token) previewBusy = false
-      when (r) {
-        is EngineResult.Ok -> if (previewCancel === token) preview = r.data.getString("png") + "?" + System.nanoTime()
-        is EngineResult.Error -> status = r.message
-        EngineResult.Cancelled -> Unit
+      // rough first (a fraction of a second), then a sharper one (a few seconds), as on the PC
+      for (quick in listOf(false, true)) {
+        val r = engine.preview(settings(), quick = quick, cancel = token)
+        if (previewCancel !== token) return@launch
+        when (r) {
+          is EngineResult.Ok -> preview = r.data.getString("png") + "?" + System.nanoTime()
+          is EngineResult.Error -> { status = r.message; break }
+          EngineResult.Cancelled -> break
+        }
       }
+      if (previewCancel === token) previewBusy = false
     }
   }
 
