@@ -1,0 +1,6 @@
+# One line ending everywhere (LF); Windows batch files keep CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.webp binary
+*.jar binary
