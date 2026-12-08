@@ -145,7 +145,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     busy = true; progress = 0f; info = null; exported = emptyList()
     val token = CancelToken().also { generateCancel = it }
     val t = System.currentTimeMillis()
+    GenerateService.start(getApplication(), "%,d dots".format(stipples))
     val r = engine.generate(settings(), { f, text -> progress = f.toFloat(); status = text }, token)
+    GenerateService.stop(getApplication())
     busy = false
     when (r) {
       is EngineResult.Ok -> {

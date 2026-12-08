@@ -61,6 +61,10 @@ class MainActivity : ComponentActivity() {
         Scaffold { inner -> AppScreen(vm, Modifier.padding(inner).padding(16.dp), ::share) }
       }
     }
+    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+      checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
     val smoke = intent.getIntExtra("smoke", 0)
     if (smoke > 0 && savedInstanceState == null) vm.smoke(smoke)
   }
