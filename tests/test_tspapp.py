@@ -1,0 +1,42 @@
+"""PC test of the app facade on Python 3.10 (run: .venv310\Scripts\python -m pytest tests).
+Engine path: env TSP_ENGINE or ../polargraph/TSP art tool."""
+import json, os, sys
+import numpy as np
+from PIL import Image
+HERE = os.path.dirname(__file__)
+sys.path[:0] = [os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', 'polargraph', 'TSP art tool')),
+                os.path.join(HERE, '..', 'app', 'src', 'main', 'python')]
+import tspapp  # noqa: E402
+
+
+def ok(r):
+    d = json.loads(r)
+    assert d['status'] == 'ok', d
+    return d
+
+
+def test_open_preview_generate_export(tmp_path):
+    yy, xx = np.mgrid[0:400, 0:300]
+    pic = (255 - 200 * np.exp(-((xx - 150) ** 2 + (yy - 200) ** 2) / 8000)).astype(np.uint8)
+    p = tmp_path / 'p.png'; Image.fromarray(pic).save(p)
+    d = ok(tspapp.open_picture(str(p), str(tmp_path)))
+    assert (d['w'], d['h']) == (300, 400) and os.path.isfile(d['display_png'])
+    ok(tspapp.set_edits(json.dumps({'crop': [0.1, 0.1, 0.9, 0.9]})))
+    assert os.path.isfile(ok(tspapp.preview('{"stipples": 2000}', str(tmp_path)))['png'])
+    seen = []
+    class P:
+        def onProgress(self, f, t): seen.append(f)
+    ok(tspapp.generate('{"stipples": 2000, "generations": 5}', P()))
+    assert seen
+    d = ok(tspapp.export(str(tmp_path), 'test'))
+    assert not d['gcode_refused'] and os.path.isfile(d['files']['gcode'])
+
+
+def test_errors_and_cancel(tmp_path):
+    assert json.loads(tspapp.generate('{"stipples": 5}'))['status'] == 'error'
+    class C:
+        def is_set(self): return True
+    tspapp.open_picture(str(tmp_path / 'missing.png'), str(tmp_path))   # error, not a crash
+    yy = np.full((200, 200), 100, np.uint8); Image.fromarray(yy).save(tmp_path / 'g.png')
+    ok(tspapp.open_picture(str(tmp_path / 'g.png'), str(tmp_path)))
+    assert json.loads(tspapp.generate('{"stipples": 2000}', None, C()))['status'] == 'cancelled'
