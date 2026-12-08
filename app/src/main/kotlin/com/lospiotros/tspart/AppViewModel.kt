@@ -182,7 +182,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   /** Debug run without taps: adb shell am start -n com.lospiotros.tspart/.MainActivity --ei smoke 2000 */
-  fun smoke(dots: Int) = viewModelScope.launch {
+  fun smoke(dots: Int, cancelAfterMs: Long = 0) = viewModelScope.launch {
     while (!ready) delay(100)
     val f = File(getApplication<Application>().cacheDir, "smoke.png")
     withContext(Dispatchers.IO) {
@@ -196,7 +196,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     changeStipples(dots)
     while (previewBusy || previewJob?.isActive == true) delay(100)
     Log.i(TAG, "SMOKE preview=${preview != null}")
-    generate().join()
+    val job = generate()
+    if (cancelAfterMs > 0) {
+      delay(cancelAfterMs)
+      val t = System.currentTimeMillis()
+      cancel()
+      job.join()
+      Log.i(TAG, "SMOKE cancel took ${System.currentTimeMillis() - t} ms")
+    }
+    job.join()
     Log.i(TAG, "SMOKE generate status='$status' info=$info")
     val files = export()
     Log.i(TAG, "SMOKE export refused=$gcodeRefused files=${files.map { it.name }} status='$status'")

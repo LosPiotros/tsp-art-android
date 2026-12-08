@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
       requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     }
     val smoke = intent.getIntExtra("smoke", 0)
-    if (smoke > 0 && savedInstanceState == null) vm.smoke(smoke)
+    if (smoke > 0 && savedInstanceState == null) vm.smoke(smoke, intent.getIntExtra("cancel_ms", 0).toLong())
   }
 
   private fun share(files: List<File>) {
