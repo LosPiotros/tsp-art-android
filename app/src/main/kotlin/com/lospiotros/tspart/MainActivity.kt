@@ -234,7 +234,9 @@ private fun AppScreen(vm: AppViewModel, share: (File?, String) -> Unit, shareTex
     }
   }
   val panel = @Composable {
-    StepPanel(vm, step, pickPhoto, { screen = Screen.Edit }, { screen = Screen.Sim }, { sendAsk = true }, shareCard)
+    StepPanel(vm, step, pickPhoto, { screen = Screen.Edit }, { screen = Screen.Sim }, { sendAsk = true }, shareCard) {
+      scope.launch { share(vm.exportSvg(), "image/svg+xml") }
+    }
   }
 
   Scaffold(
@@ -319,7 +321,7 @@ private fun StepBar(step: Step, onPick: (Step) -> Unit) {
 @Composable
 private fun StepPanel(
   vm: AppViewModel, step: Step, pickPhoto: () -> Unit, onEdit: () -> Unit, onWatch: () -> Unit,
-  onSend: () -> Unit, onShareCard: () -> Unit,
+  onSend: () -> Unit, onShareCard: () -> Unit, onShareSvg: () -> Unit,
 ) {
   val enabled = !vm.busy
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,7 +352,12 @@ private fun StepPanel(
       Step.Draw -> {
         val info = vm.info
         if (info == null) Hint(tr("Press Generate drawing to turn the photo into one line."))
-        else ResultCard(info, vm.link.isSet && !vm.link.busy, onSend, onWatch, onShareCard)
+        else {
+          ResultCard(info, vm.link.isSet && !vm.link.busy, onSend, onWatch, onShareCard)
+          TextButton(onClick = onShareSvg, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+            Text(tr("Share SVG (for other plotter software)"))
+          }
+        }
       }
     }
   }

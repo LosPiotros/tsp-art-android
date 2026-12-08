@@ -75,6 +75,8 @@ class Engine(private val context: Context) {
   suspend fun export(outDir: String, name: String = "", settings: JSONObject? = null) =
     call("export", outDir, name, settings?.toString())
 
+  suspend fun exportSvg(outDir: String, name: String = "") = call("export_svg", outDir, name, null)
+
   private fun cacheDir() = context.cacheDir.absolutePath
 
   @Synchronized private fun mod(): PyObject = module ?: run {

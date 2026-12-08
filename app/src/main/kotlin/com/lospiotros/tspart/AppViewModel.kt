@@ -489,6 +489,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
+  /** The drawing as an SVG for other plotter software, in cacheDir/exports (emptied first). */
+  suspend fun exportSvg(): File? {
+    val dir = File(app.cacheDir, "exports")
+    withContext(Dispatchers.IO) { dir.deleteRecursively(); dir.mkdirs() }
+    return when (val r = engine.exportSvg(dir.absolutePath, pictureName)) {
+      is EngineResult.Ok -> File(r.data.getJSONObject("files").getString("svg"))
+      is EngineResult.Error -> { status = r.message; null }
+      EngineResult.Cancelled -> null
+    }
+  }
+
   private fun readFloats(f: File, n: Int): FloatArray {
     val b = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
     return FloatArray(minOf(n, b.remaining())).also { b.get(it) }

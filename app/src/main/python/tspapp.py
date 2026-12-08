@@ -374,6 +374,21 @@ def export(out_dir, name='', settings_json=None):
     return {'files': {'gcode': path}, 'info': info}
 
 
+@_reply
+def export_svg(out_dir, name='', settings_json=None):
+    """The drawing on its paper as an SVG in mm, for other plotter software (Inkscape, vpype,
+    AxiDraw). It is not machine G-code, so the plotter's safe area does not apply."""
+    if _S['comp'] is None:
+        raise ValueError('Generate the drawing first.')
+    s = _settings(settings_json) if settings_json else dict(_S['settings'])
+    pl = core_export.place(_S['comp'], s)
+    base = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, _S['comp']['stipples'])
+    pw, ph = pl['paper']
+    path = os.path.join(out_dir, base + '.svg')
+    core_export.write_svg(path, pl['P_paper'], pw, ph, float(s['pen_mm']))
+    return {'files': {'svg': path}}
+
+
 # ------------------------------------------------------------------ the plotter (CNCjs)
 # These functions never touch the open picture or drawing (_S), so the app runs them off the
 # engine thread: a slow network does not hold up previews. The address and secret come from

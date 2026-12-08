@@ -34,6 +34,10 @@ def test_open_preview_generate_export(tmp_path):
     g = open(d['files']['gcode']).read().splitlines()
     assert g[0] == 'G21' and g[-1] == 'M2'
     assert not any(l.startswith(('G2 ', 'G3 ', 'M3', 'M5', 'Z')) for l in g)
+    svg = ok(tspapp.export_svg(str(tmp_path), 'test'))['files']['svg']
+    assert os.path.basename(svg) == 'test_tsp2k_A4.svg'
+    text = open(svg).read()
+    assert 'width="210.000mm"' in text and text.count('<polyline') == 1   # one line, on A4
 
 
 def test_errors_and_cancel(tmp_path):
