@@ -1,37 +1,27 @@
 # TSP Unbroken
 
-An Android app that turns a photo into a single unbroken line that a pen plotter can draw.
+Turn a photo into one unbroken line for your pen plotter. An Android app.
 
-![Main screen](docs/main-screen-emulator.png)
+<p>
+  <img src="docs/main-screen-emulator.png" width="240" alt="Main screen">
+  <img src="docs/sim-screen-emulator.png" width="240" alt="Watch it plot">
+</p>
 
-- Pick a photo, crop it, remove the background and adjust the tone.
-- The app places dots by the photo's darkness and joins them with one short tour.
-- It shows how the plotter will draw it, and estimates the plot time.
-- It exports one G-code file, or sends it straight to CNCjs. Sending only loads the file; you press Start yourself.
-- G-code outside the plotter's safe area is never saved.
-- English and Polish.
+- Crop the photo, remove its background, adjust the tone
+- Watch the drawing replay with the plotter's real timing
+- Export one G-code file, or load it into CNCjs (it never starts the plotter for you)
+- G-code that leaves the plotter's safe area is never saved
+- Works offline, no account, no ads. English and Polish.
 
-## Building
+## Build
 
-The drawing engine is the desktop [TSP art tool](https://github.com/LosPiotros/tsp-art-tool).
-Clone it next to this repository, so the folders look like this:
-
-```
-polargraph/TSP art tool/   <- the engine
-tsp-art-android/           <- this app
-```
-
-Or set `engineDir` in `gradle.properties` to where the engine is.
-The build copies the engine's Python modules into the app.
-
-Then build with Android Studio, or:
+The engine is the desktop [TSP art tool](https://github.com/LosPiotros/tsp-art-tool). Clone it
+to `../polargraph/TSP art tool` (or set `engineDir` in `gradle.properties`), then:
 
 ```
 ./gradlew assembleDebug
 ```
 
-The Python tests for the app's engine bridge are in `tests/`.
-
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Third-party parts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Third-party parts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

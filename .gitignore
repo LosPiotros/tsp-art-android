@@ -9,3 +9,5 @@ build/
 local.properties
 .idea/
 .cxx/
+.desloppify/
+scorecard.png

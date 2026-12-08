@@ -205,16 +205,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   // ---- Send to plotter (CNCjs). Address and secret are typed in by the user and kept only in
-  // the app's private storage on the phone.
-  var cncUrl by mutableStateOf(prefs.getString("cnc_url", "") ?: ""); private set
-  var cncSecret by mutableStateOf(prefs.getString("cnc_secret", "") ?: ""); private set
+  // the app's private storage on the phone, in their own file "cnc", which backups leave out
+  // (res/xml/backup_rules.xml, data_extraction_rules.xml).
+  private val cncPrefs = app.getSharedPreferences("cnc", android.content.Context.MODE_PRIVATE)
+  var cncUrl by mutableStateOf(cncPrefs.getString("cnc_url", "") ?: ""); private set
+  var cncSecret by mutableStateOf(cncPrefs.getString("cnc_secret", "") ?: ""); private set
   var linkStatus by mutableStateOf(""); private set
   var linkBusy by mutableStateOf(false); private set
   val canSend get() = cncUrl.isNotBlank() && cncSecret.isNotBlank()
 
   fun setLink(url: String, secret: String) {
     cncUrl = url.trim(); cncSecret = secret.trim(); linkStatus = ""
-    prefs.edit().putString("cnc_url", cncUrl).putString("cnc_secret", cncSecret).apply()
+    cncPrefs.edit().putString("cnc_url", cncUrl).putString("cnc_secret", cncSecret).apply()
   }
 
   fun checkPlotter() = viewModelScope.launch {

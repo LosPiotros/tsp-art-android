@@ -1,4 +1,4 @@
-"""PC test of the app facade on Python 3.10 (run: .venv310\Scripts\python -m pytest tests).
+r"""PC test of the app facade on Python 3.10 (run: .venv310\Scripts\python -m pytest tests).
 Engine path: env TSP_ENGINE or ../polargraph/TSP art tool."""
 import json, os, sys
 import numpy as np
