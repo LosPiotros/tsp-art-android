@@ -49,10 +49,11 @@ class Engine(private val context: Context) {
   suspend fun openPicture(path: String) = call("open_picture", path, cacheDir())
   suspend fun setEdits(edits: JSONObject) = call("set_edits", edits.toString())
   suspend fun cutOut() = call("cut_out")
+  suspend fun suggest(settings: JSONObject) = call("suggest", settings.toString())
   suspend fun preview(settings: JSONObject, quick: Boolean, cancel: CancelToken?) =
     call("preview", settings.toString(), cacheDir(), if (quick) "quick" else "draft", cancel)
   suspend fun generate(settings: JSONObject, progress: ProgressSink?, cancel: CancelToken?) =
-    call("generate", settings.toString(), progress, cancel)
+    call("generate", settings.toString(), progress, cancel, cacheDir())
   suspend fun export(outDir: String, name: String = "", settings: JSONObject? = null) =
     call("export", outDir, name, settings?.toString())
 

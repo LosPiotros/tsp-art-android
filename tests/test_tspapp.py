@@ -40,3 +40,14 @@ def test_errors_and_cancel(tmp_path):
     yy = np.full((200, 200), 100, np.uint8); Image.fromarray(yy).save(tmp_path / 'g.png')
     ok(tspapp.open_picture(str(tmp_path / 'g.png'), str(tmp_path)))
     assert json.loads(tspapp.generate('{"stipples": 2000}', None, C()))['status'] == 'cancelled'
+
+
+def test_defaults_and_suggest(tmp_path):
+    d = ok(tspapp.defaults())
+    assert d['settings']['stipples'] > 0 and 'A4' in d['choices']['paper']
+    assert ['flowing', d['choices']['line_style'][0][1]] in d['choices']['line_style'] or d['choices']['line_style']
+    Image.fromarray(np.full((400, 300), 120, np.uint8)).save(tmp_path / 's.png')
+    ok(tspapp.open_picture(str(tmp_path / 's.png'), str(tmp_path)))
+    a4 = ok(tspapp.suggest('{"paper": "A4"}'))['stipples']
+    a3 = ok(tspapp.suggest('{"paper": "A3"}'))['stipples']
+    assert a3 > a4 > 0

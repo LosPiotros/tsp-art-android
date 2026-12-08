@@ -13,6 +13,7 @@ import core_defaults
 import core_export
 import core_image
 import core_layers
+import core_paper
 
 _S = {'path': None, 'photo': None, 'prep': {}, 'mask': None, 'comp': None, 'settings': {}}
 
@@ -63,7 +64,20 @@ def _gray():
 
 @_reply
 def defaults():
-    return {'settings': core_defaults.DEFAULTS, 'prep': core_defaults.PREP_DEFAULTS}
+    """Engine defaults plus the choices the screen offers (until the engine has E2 fields)."""
+    styles = core_defaults.style_registry.all_styles()
+    return {'settings': core_defaults.DEFAULTS, 'prep': core_defaults.PREP_DEFAULTS,
+            'choices': {'paper': list(core_defaults.PAPERS),
+                        'orientation': ['portrait', 'landscape'],
+                        'line_style': [[st.key, st.label] for st in styles]}}
+
+
+@_reply
+def suggest(settings_json):
+    """The engine's dot count for this paper, pen and picture shape."""
+    s = {**core_defaults.DEFAULTS, **json.loads(settings_json or '{}')}
+    g = _gray()
+    return {'stipples': core_paper.suggest_stipples(s, g.width / g.height)}
 
 
 @_reply
@@ -115,13 +129,20 @@ def preview(settings_json, cache_dir, level='draft', cancel=None):
 
 
 @_reply
-def generate(settings_json, progress=None, cancel=None):
-    """The full line. Kept here; export() writes it without recomputing."""
+def generate(settings_json, progress=None, cancel=None, cache_dir=None):
+    """The full line. Kept here; export() writes it without recomputing. With cache_dir, also
+    a picture of the finished drawing at its real pen width (4 px per mm)."""
     s = _settings(settings_json)
     comp = core_export.compute(_gray(), s, progress=_throttled(progress), cancel=cancel)
     _S.update(comp=comp, settings=s)
-    info = core_export.place(comp, s)['info']
-    return {'info': info}
+    pl = core_export.place(comp, s)
+    out = {'info': pl['info']}
+    if cache_dir:
+        pw, ph = pl['paper']
+        png = os.path.join(cache_dir, 'drawing.png')
+        core_export.render_true(pl['P_paper'], pw, ph, float(s['pen_mm']), px_per_mm=4).save(png)
+        out['png'] = png
+    return out
 
 
 @_reply
