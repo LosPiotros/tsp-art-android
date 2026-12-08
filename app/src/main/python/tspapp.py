@@ -147,11 +147,16 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
 
 @_reply
 def export(out_dir, name='', settings_json=None):
-    """G-code (only when inside the safe area; the engine refuses otherwise), SVG, preview,
-    settings. Settings may change placement (paper, margin) without recomputing."""
+    """One file: the G-code, written by the engine's own writer. Refused (error, nothing
+    written) when the line leaves the machine's safe area, as on the PC. `name` is the
+    picture's name without extension; the engine adds dots and paper."""
     if _S['comp'] is None:
         raise ValueError('Generate the drawing first.')
     s = _settings(settings_json) if settings_json else dict(_S['settings'])
-    s.update(out_dir=out_dir, gcode_dir=out_dir, name=name, image=_S['path'] or '')
-    r = core_layers.export(_S['comp'], s, prep=_S['prep'], prepared=_gray())
-    return {'files': r['files'], 'gcode_refused': r['gcode_refused'], 'info': r['info']}
+    pl = core_export.place(_S['comp'], s)
+    if pl['info']['area_errors']:
+        raise ValueError('No G-code written: ' + ' '.join(pl['info']['area_errors']))
+    base = core_layers.default_name({**s, 'image': (name or 'drawing') + '.png'}, _S['comp']['stipples'])
+    path = os.path.join(out_dir, base + '.gcode')
+    core_export.write_text_atomic(path, '\n'.join(core_export.gcode_lines(pl['P_work'], s, pl['feeds'])) + '\n')
+    return {'files': {'gcode': path}, 'gcode_refused': False, 'info': pl['info']}

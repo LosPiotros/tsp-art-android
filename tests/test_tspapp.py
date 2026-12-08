@@ -29,7 +29,11 @@ def test_open_preview_generate_export(tmp_path):
     ok(tspapp.generate('{"stipples": 2000, "generations": 5}', P()))
     assert seen
     d = ok(tspapp.export(str(tmp_path), 'test'))
-    assert not d['gcode_refused'] and os.path.isfile(d['files']['gcode'])
+    assert list(d['files']) == ['gcode'] and os.path.isfile(d['files']['gcode'])
+    assert os.path.basename(d['files']['gcode']) == 'test_tsp2k_A4.gcode'
+    g = open(d['files']['gcode']).read().splitlines()
+    assert g[0] == 'G21' and g[-1] == 'M2'
+    assert not any(l.startswith(('G2 ', 'G3 ', 'M3', 'M5', 'Z')) for l in g)
 
 
 def test_errors_and_cancel(tmp_path):

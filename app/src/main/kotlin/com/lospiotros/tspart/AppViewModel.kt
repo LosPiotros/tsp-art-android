@@ -49,6 +49,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   var info by mutableStateOf<JSONObject?>(null); private set
   var exported by mutableStateOf<List<File>>(emptyList()); private set
   var gcodeRefused by mutableStateOf(false); private set
+  var pictureName by mutableStateOf("drawing"); private set
 
   private var previewJob: Job? = null
   private var previewCancel: CancelToken? = null
@@ -89,6 +90,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   /** Copy the picked picture into the app (Python can't read content:// addresses) and open it. */
   fun open(uri: Uri) = viewModelScope.launch {
     status = "Opening the picture..."
+    pictureName = withContext(Dispatchers.IO) { displayName(uri) } ?: "drawing"
     val file = withContext(Dispatchers.IO) {
       val f = File(getApplication<Application>().cacheDir, "input")
       getApplication<Application>().contentResolver.openInputStream(uri)!!.use { i ->
@@ -98,6 +100,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     openFile(file)
   }
+
+  private fun displayName(uri: Uri): String? =
+    getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+      ?.use { c -> if (c.moveToFirst()) c.getString(0)?.substringBeforeLast('.') else null }
 
   suspend fun openFile(file: File) {
     when (val r = engine.openPicture(file.absolutePath)) {
@@ -167,13 +173,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val dir = File(getApplication<Application>().filesDir,
       "exports/" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
     dir.mkdirs()
-    return when (val r = engine.export(dir.absolutePath, "")) {
+    return when (val r = engine.export(dir.absolutePath, pictureName)) {
       is EngineResult.Ok -> {
         gcodeRefused = r.data.getBoolean("gcode_refused")
         val f = r.data.getJSONObject("files")
         exported = f.keys().asSequence().map { File(f.getString(it)) }.filter { it.isFile }.toList()
-        status = if (gcodeRefused) "Saved, but NO G-code: the drawing leaves the safe area."
-                 else "Saved ${exported.size} files."
+        status = "G-code saved: ${exported.firstOrNull()?.name}"
         exported
       }
       is EngineResult.Error -> { status = r.message; emptyList() }
