@@ -195,6 +195,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
+  // ---- Plot simulator
+  var sim by mutableStateOf<com.lospiotros.tspart.ui.SimData?>(null); private set
+
+  fun loadSim() = viewModelScope.launch {
+    if (sim != null) return@launch
+    when (val r = engine.simulate()) {
+      is EngineResult.Ok -> {
+        val d = r.data; val paper = d.getJSONArray("paper")
+        sim = withContext(Dispatchers.Default) {
+          com.lospiotros.tspart.ui.SimData.read(d.getString("bin"), paper.getDouble(0).toFloat(),
+            paper.getDouble(1).toFloat(), d.getDouble("pen_mm").toFloat())
+        }
+      }
+      is EngineResult.Error -> status = r.message
+      EngineResult.Cancelled -> Unit
+    }
+  }
+
   // ---- Presets (drawing + paper values, stored by the app) and .tspart projects
   var presets by mutableStateOf(mapOf<String, JSONObject>()); private set
   private val lastProject get() = File(getApplication<Application>().filesDir, "last.tspart")
@@ -247,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Ok -> {
         val d = r.data
         pictureName = d.getString("name").takeUnless { it.isBlank() || it.all(Char::isDigit) } ?: "drawing"
-        picture = d.getString("display_png"); preview = null; exported = emptyList()
+        picture = d.getString("display_png"); preview = null; exported = emptyList(); sim = null
         prep = JSONObject(); editView = null; hasMask = false
         replaceAll(d.getJSONObject("settings"), keepPlotter, redraw = !d.has("info"))
         if (d.has("info")) { info = d.getJSONObject("info"); preview = d.getString("png") + "?" + System.nanoTime() }
@@ -287,7 +305,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   suspend fun openFile(file: File) {
     when (val r = engine.openPicture(file.absolutePath)) {
       is EngineResult.Ok -> {
-        picture = r.data.getString("display_png"); preview = null; info = null; exported = emptyList()
+        picture = r.data.getString("display_png"); preview = null; info = null; exported = emptyList(); sim = null
         prep = JSONObject(); editView = null; hasMask = false
         status = "Picture open: ${r.data.getInt("w")} x ${r.data.getInt("h")} px."
         changed(delayMs = 0)
@@ -307,7 +325,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   /** A setting moved: drop the old result and redraw the rough preview after a short pause. */
   private fun changed(delayMs: Long = 400) {
-    info = null; exported = emptyList()
+    info = null; exported = emptyList(); sim = null
     if (picture == null) return
     previewCancel?.cancel()
     previewJob?.cancel()
@@ -332,7 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun generate() = viewModelScope.launch {
     if (busy || picture == null) return@launch
     previewCancel?.cancel()
-    busy = true; progress = 0f; info = null; exported = emptyList()
+    busy = true; progress = 0f; info = null; exported = emptyList(); sim = null
     val token = CancelToken().also { generateCancel = it }
     val t = System.currentTimeMillis()
     GenerateService.start(getApplication(), "%,d dots".format(stipples))

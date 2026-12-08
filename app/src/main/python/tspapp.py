@@ -15,6 +15,8 @@ import core_export
 import core_image
 import core_layers
 import core_paper
+import core_route
+import numpy as np
 import machine
 import project_file
 
@@ -248,6 +250,27 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
         core_export.render_true(pl['P_paper'], pw, ph, float(s['pen_mm']), px_per_mm=4).save(png)
         out['png'] = png
     return out
+
+
+@_reply
+def simulate(cache_dir, max_points=120000):
+    """The line exactly as it will be exported, for the plot simulator: a float32 file of
+    (x mm, y mm, seconds) per point, paper millimetres, time as the plotter's planner would take."""
+    if _S['comp'] is None:
+        raise ValueError('Generate the drawing first.')
+    s = _S['settings']
+    pl = core_export.place(_S['comp'], s)
+    P = np.asarray(pl['P_paper'], np.float64)
+    feed = float(s['feed']) if pl.get('feeds') is None else pl['feeds']
+    t = core_route.plot_times(P, feed, float(s['accel']), float(s['jdev']))
+    if len(P) > max_points:            # only thins what is drawn on screen; times stay exact
+        keep = np.unique(np.r_[np.linspace(0, len(P) - 1, max_points).astype(int), len(P) - 1])
+        P, t = P[keep], t[keep]
+    out = os.path.join(cache_dir, 'sim.bin')
+    np.c_[P, t].astype('<f4').tofile(out)
+    pw, ph = pl['paper']
+    return {'bin': out, 'n': int(len(P)), 'paper': [pw, ph], 'seconds': float(t[-1]) if len(t) else 0.0,
+            'pen_mm': float(s['pen_mm'])}
 
 
 @_reply

@@ -84,6 +84,7 @@ import com.lospiotros.tspart.ui.Hint
 import com.lospiotros.tspart.ui.Numbers
 import com.lospiotros.tspart.ui.PlotterScreen
 import com.lospiotros.tspart.ui.PresetsDialog
+import com.lospiotros.tspart.ui.SimScreen
 import com.lospiotros.tspart.ui.visible
 import com.lospiotros.tspart.ui.TspTheme
 import kotlinx.coroutines.launch
@@ -144,6 +145,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
   when (screen) {
     "plotter" -> { PlotterScreen(vm) { screen = "main" }; return }
     "edit" -> if (vm.picture != null) { EditScreen(vm) { screen = "main" }; return }
+    "sim" -> if (vm.info != null) { SimScreen(vm) { screen = "main" }; return }
   }
 
   Scaffold(
@@ -179,7 +181,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
         OutlinedButton(onClick = { screen = "edit" }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
           Text("Edit photo: crop, turn, remove background, tone")
         }
-        vm.info?.let { ResultCard(it) }
+        vm.info?.let { ResultCard(it) { screen = "sim" } }
         SettingsCard(vm)
         Spacer(Modifier.height(8.dp))
       }
@@ -273,7 +275,7 @@ private fun Sheet(vm: AppViewModel) {
 // ---------------------------------------------------------------- results
 
 @Composable
-private fun ResultCard(info: org.json.JSONObject) {
+private fun ResultCard(info: org.json.JSONObject, onWatch: () -> Unit) {
   val errors = info.optJSONArray("area_errors")
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -286,6 +288,15 @@ private fun ResultCard(info: org.json.JSONObject) {
         Stat("Size", "${info.optString("drawing_size_mm")} mm", Modifier.weight(1f))
         Stat("Longest jump", "${info.optDouble("longest_jump_mm")} mm", Modifier.weight(1f))
       }
+      Row(Modifier.fillMaxWidth()) {
+        Stat("Dots", "%,d".format(info.optInt("stipples")), Modifier.weight(1f))
+        Stat("Long jumps", "${info.optInt("long_jumps")} (${info.optDouble("long_jumps_m")} m)", Modifier.weight(1f))
+      }
+      Row(Modifier.fillMaxWidth()) {
+        Stat("Starts at", info.optString("start_point"), Modifier.weight(1f))
+        Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
+      }
+      OutlinedButton(onClick = onWatch, modifier = Modifier.fillMaxWidth()) { Text("Watch it plot · zoom in") }
       if (errors != null && errors.length() > 0) {
         Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
           Text(

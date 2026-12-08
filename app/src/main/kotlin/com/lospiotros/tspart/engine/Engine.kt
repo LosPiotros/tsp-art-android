@@ -53,6 +53,7 @@ class Engine(private val context: Context) {
   suspend fun setEdits(edits: JSONObject) = call("set_edits", edits.toString())
   suspend fun cutOut() = call("cut_out")
   suspend fun editView() = call("edit_view", cacheDir())
+  suspend fun simulate() = call("simulate", cacheDir())
   suspend fun saveProject(path: String, settings: JSONObject) = call("save_project", path, settings.toString())
   suspend fun openProject(path: String) = call("open_project", path, cacheDir())
   suspend fun suggest(settings: JSONObject) = call("suggest", settings.toString())

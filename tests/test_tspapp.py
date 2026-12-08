@@ -109,6 +109,10 @@ def test_project_round_trip(tmp_path):
     d = ok(tspapp.open_project(proj, str(tmp_path)))
     assert d['settings']['stipples'] == 1500 and d['name'] == 'face' and 'info' in d
     assert tspapp._S['prep']['brightness'] == 10
+    sim = ok(tspapp.simulate(str(tmp_path)))
+    a = np.fromfile(sim['bin'], '<f4').reshape(-1, 3)
+    assert len(a) == sim['n'] and np.all(np.diff(a[:, 2]) >= 0) and abs(a[-1, 2] - sim['seconds']) < 1e-2
+    assert 0 < a[:, 0].max() <= sim['paper'][0]
     out = tmp_path / 'out'; out.mkdir()
     ok(tspapp.export(str(out), 'face', s))
     assert len(list(out.iterdir())) == 1
