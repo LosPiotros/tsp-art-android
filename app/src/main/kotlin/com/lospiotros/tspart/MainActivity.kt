@@ -122,7 +122,7 @@ private fun AppScreen(vm: AppViewModel, share: (File?) -> Unit) {
   Scaffold(
     topBar = {
       CenterAlignedTopAppBar(
-        title = { Text("TSP Art", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("Unbroken", style = MaterialTheme.typography.titleLarge) },
         actions = {
           if (vm.picture != null) TextButton(onClick = pickPhoto, enabled = !vm.busy) { Text("New photo") }
         },
@@ -162,7 +162,7 @@ private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick:
       textAlign = TextAlign.Center)
     Spacer(Modifier.height(12.dp))
     Text(
-      "Pick a picture and TSP Art turns it into a single unbroken line your pen plotter can draw.",
+      "Pick a picture and Unbroken turns it into a single unbroken line your pen plotter can draw.",
       style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
