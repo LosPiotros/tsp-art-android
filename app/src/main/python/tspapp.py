@@ -70,6 +70,40 @@ def _gray():
 
 
 @_reply
+def styles():
+    """Every line style, grouped, with a short name and a description (core_fields.styles)."""
+    return {'styles': core_fields.styles()}
+
+
+@_reply
+def advise():
+    """Three line styles that suit the open picture, best first, with reasons (core_advice)."""
+    import core_advice
+    if _S.get('faces') is None:
+        p = {**core_defaults.PREP_DEFAULTS, **_S['prep']}
+        _S['faces'] = core_image.find_faces(core_image.orient(_gray_photo(), p['rotate'], p['flip']))
+    return {'styles': core_advice.recommend(_gray(), _S['faces']), 'kind': core_advice.kind(_gray(), _S['faces'])}
+
+
+def _gray_photo():
+    if _S['photo'] is None:
+        raise ValueError('Open a picture first.')
+    return _S['photo']
+
+
+@_reply
+def style_preview(key, settings_json, cache_dir, cancel=None):
+    """A small, rough drawing of the open picture in one line style, for the style picker."""
+    s = _settings(settings_json)
+    s['line_style'] = key
+    img, _ = core_export.quick_image(_gray(), s, cancel=cancel, level='draft', px_per_mm=1.2)
+    out = os.path.join(cache_dir, 'styles', key + '.png')
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    img.save(out)
+    return {'png': out}
+
+
+@_reply
 def translations(lang='pl'):
     """The PC tool's interface texts in another language ({English: translated}). i18n.py
     imports tkinter, which Android has not; it only uses it inside functions, so a stand-in
@@ -128,7 +162,7 @@ def suggest(settings_json):
 def open_picture(path, cache_dir, display_side=1600):
     """Open once (EXIF turn here only). Writes a display PNG Kotlin shows."""
     im = core_image.load_photo(path)
-    _S.update(path=path, photo=im, prep={}, mask=None, comp=None)
+    _S.update(path=path, photo=im, prep={}, mask=None, comp=None, faces=None)
     out = os.path.join(cache_dir, 'display.png')
     core_image.shrink(im, display_side).save(out)
     return {'w': im.width, 'h': im.height, 'display_png': out}
@@ -144,9 +178,27 @@ def set_edits(edits_json):
             or new.get('flip', old.get('flip', False)) != old.get('flip', False)):
         new = {**new, 'crop': None, 'box': None, 'strokes': []}
         _S['mask'] = None
+        _S['faces'] = None
     _S['prep'] = {**old, **new}
     _S['comp'] = None
     return {'prep': _S['prep']}
+
+
+@_reply
+def photo_on_paper(settings_json, cache_dir, px_per_mm=4):
+    """The prepared photo (crop, tone, cut-out) on its paper, exactly where the drawing goes,
+    at the preview's scale: for the before/after slider."""
+    from PIL import Image
+    s = _settings(settings_json, validate=False)
+    g = _gray()
+    pw, ph = core_paper.paper_size(s)
+    sc, ox, oy = core_paper.fit_params(g.width, g.height, s)
+    page = Image.new('L', (max(1, round(pw * px_per_mm)), max(1, round(ph * px_per_mm))), 255)
+    w, h = max(1, round(g.width * sc * px_per_mm)), max(1, round(g.height * sc * px_per_mm))
+    page.paste(g.resize((w, h), Image.Resampling.LANCZOS), (round(ox * px_per_mm), round(oy * px_per_mm)))
+    out = os.path.join(cache_dir, 'photo_on_paper.png')
+    page.save(out)
+    return {'png': out}
 
 
 @_reply
@@ -185,12 +237,37 @@ def preview(settings_json, cache_dir, level='draft', cancel=None):
     return {'png': out, 'dots': int(dots)}
 
 
+def _dots_reporter(progress, s, cache_dir, every=0.4):
+    """While dots are placed, write them (float32 x, y as fractions of the paper) to
+    cache_dir/dots.bin at most every `every` seconds and call progress.onDots(path, count)."""
+    if progress is None or cache_dir is None or not hasattr(progress, 'onDots'):
+        return None
+    pw, ph = core_paper.paper_size(s)
+    path = os.path.join(cache_dir, 'dots.bin')
+    last = [0.0]
+
+    def f(pts, W, H):
+        now = time.monotonic()
+        if now - last[0] < every:
+            return
+        last[0] = now
+        sc, ox, oy = core_paper.fit_params(W, H, s)
+        xy = np.c_[(ox + pts[:, 0] * sc) / pw, (oy + pts[:, 1] * sc) / ph].astype('<f4')
+        tmp = path + '.tmp'
+        xy.tofile(tmp)
+        os.replace(tmp, path)
+        progress.onDots(path, int(len(xy)))
+    return f
+
+
 @_reply
 def generate(settings_json, progress=None, cancel=None, cache_dir=None):
     """The full line. Kept here; export() writes it without recomputing. With cache_dir, also
-    a picture of the finished drawing at its real pen width (4 px per mm)."""
+    a picture of the finished drawing at its real pen width (4 px per mm), and the dots while
+    they are placed (see _dots_reporter)."""
     s = _settings(settings_json)
-    comp = core_export.compute(_gray(), s, progress=_throttled(progress), cancel=cancel)
+    comp = core_export.compute(_gray(), s, progress=_throttled(progress), cancel=cancel,
+                               on_dots=_dots_reporter(progress, s, cache_dir))
     _S.update(comp=comp, settings=s, comp_prep=dict(_S['prep']))
     pl = core_export.place(comp, s)
     out = {'info': pl['info']}
@@ -255,7 +332,7 @@ def open_project(path, cache_dir, display_side=1600):
         f.write(d['picture'])
     im = core_image.load_photo(pic)
     prep = {k: v for k, v in d['prep'].items() if k in core_defaults.PREP_DEFAULTS}
-    _S.update(path=pic, photo=im, prep=prep, mask=d['mask'], comp=None, comp_prep=None)
+    _S.update(path=pic, photo=im, prep=prep, mask=d['mask'], comp=None, comp_prep=None, faces=None)
     out = os.path.join(cache_dir, 'display.png')
     core_image.shrink(im, display_side).save(out)
     known = {k: v for k, v in d['fields'].items() if k in core_defaults.DEFAULTS}

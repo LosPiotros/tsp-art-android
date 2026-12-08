@@ -21,9 +21,11 @@ class CancelToken {
   fun is_set(): Boolean = flag.get()
 }
 
-/** Progress the engine reports (already throttled to 10/s by tspapp.py). */
-fun interface ProgressSink {
+/** Progress the engine reports (already throttled by tspapp.py). onDots: a float32 file of
+ *  (x, y) paper fractions of the dots being placed, a few times a second. */
+interface ProgressSink {
   fun onProgress(fraction: Double, text: String)
+  fun onDots(path: String, count: Int)
 }
 
 /** Result of one engine call: Ok(data), Cancelled, or Error(message in the engine's words). */
@@ -65,6 +67,11 @@ class Engine(private val context: Context) {
     call("preview", settings.toString(), cacheDir(), if (quick) "quick" else "draft", cancel)
   suspend fun generate(settings: JSONObject, progress: ProgressSink?, cancel: CancelToken?) =
     call("generate", settings.toString(), progress, cancel, cacheDir())
+  suspend fun styles() = call("styles")
+  suspend fun advise() = call("advise")
+  suspend fun stylePreview(key: String, settings: JSONObject, cancel: CancelToken?) =
+    call("style_preview", key, settings.toString(), cacheDir(), cancel)
+  suspend fun photoOnPaper(settings: JSONObject) = call("photo_on_paper", settings.toString(), cacheDir())
   suspend fun export(outDir: String, name: String = "", settings: JSONObject? = null) =
     call("export", outDir, name, settings?.toString())
 

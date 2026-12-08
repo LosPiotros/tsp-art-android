@@ -117,6 +117,29 @@ def test_project_round_trip(tmp_path):
     assert len(list(out.iterdir())) == 1
 
 
+
+def test_live_dots_styles_advice_and_previews(tmp_path):
+    yy, xx = np.mgrid[0:200, 0:150]
+    pic = (255 - 200 * np.exp(-((xx - 75) ** 2 + (yy - 100) ** 2) / 3000)).astype(np.uint8)
+    Image.fromarray(pic).save(tmp_path / 'p.png')
+    ok(tspapp.open_picture(str(tmp_path / 'p.png'), str(tmp_path)))
+    calls = []
+    class P:
+        def onProgress(self, f, t): pass
+        def onDots(self, path, n): calls.append((path, n, np.fromfile(path, '<f4').reshape(-1, 2)))
+    ok(tspapp.generate('{"stipples": 2000, "generations": 30}', P(), None, str(tmp_path)))
+    assert calls, 'no dots reported'
+    path, n, xy = calls[-1]
+    assert n == len(xy) == 2000 and (0 <= xy).all() and (xy <= 1).all()
+    st = ok(tspapp.styles())['styles']
+    assert len(st) >= 19 and {'key', 'name', 'group', 'description'} <= set(st[0])
+    adv = ok(tspapp.advise())
+    assert len(adv['styles']) == 3 and adv['kind'] in ('portrait', 'graphic', 'soft', 'texture', 'general')
+    assert {a['key'] for a in adv['styles']} <= {s['key'] for s in st}
+    png = ok(tspapp.style_preview('circles', '{"stipples": 2000}', str(tmp_path)))['png']
+    assert os.path.isfile(png) and Image.open(png).width < 400
+
+
 def test_translations():
     d = ok(tspapp.translations('pl'))
     assert len(d['texts']) > 100 and all(isinstance(v, str) for v in d['texts'].values())
@@ -253,6 +276,4 @@ def test_every_shown_text_is_translated():
                 problems.append(f'{lang} {f}: {t!r}')
             elif sorted(re.findall(r'%[,.0-9]*[sdf]', t)) != sorted(re.findall(r'%[,.0-9]*[sdf]', got)):
                 problems.append(f'{lang} placeholders differ: {t!r} -> {got!r}')
-    assert not problems, f'{len(problems)} problems:
-' + '
-'.join(problems[:60])
+    assert not problems, f'{len(problems)} problems:\n' + '\n'.join(problems[:60])
