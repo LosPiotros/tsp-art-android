@@ -63,6 +63,8 @@ class Engine(private val context: Context) {
   suspend fun sendToPlotter(url: String, secret: String, gcodePath: String, settings: JSONObject) =
     call("send_to_plotter", url, secret, gcodePath, settings.toString(), on = Dispatchers.IO)
   suspend fun simulate() = call("simulate", cacheDir())
+  suspend fun longJumps() = call("long_jumps")
+  suspend fun prepState() = call("prep_state")
   suspend fun saveProject(path: String, settings: JSONObject) = call("save_project", path, settings.toString())
   suspend fun openProject(path: String) = call("open_project", path, cacheDir())
   suspend fun suggest(settings: JSONObject) = call("suggest", settings.toString())

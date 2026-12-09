@@ -39,6 +39,9 @@ val syncEngine = tasks.register<Sync>("syncEngine") {
 
 // Release tasks build the phone-only (arm64) app; everything else also includes the emulator ABI.
 val releaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+// An App Bundle (.aab, what Google Play takes) keeps both ABIs: Play gives each phone only its
+// own part, so the download stays about half the size of the debug APK.
+val bundleBuild = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 // -PemulatorRelease=true: a release build (shrunk by R8) that also runs on the emulator, signed
 // with the debug key. Only for checking the shrunk app; never for publishing.
 val emulatorRelease = providers.gradleProperty("emulatorRelease").orNull == "true"
@@ -55,11 +58,11 @@ android {
     applicationId = "com.lospiotros.tspart"
     minSdk = 26
     targetSdk = 37
-    versionCode = 3
-    versionName = "0.4"
+    versionCode = 4
+    versionName = "0.5"
     ndk {
       // arm64-v8a = phones; x86_64 = the emulator on this PC (debug builds only)
-      abiFilters += if (releaseBuild && !emulatorRelease) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
+      abiFilters += if (releaseBuild && !emulatorRelease && !bundleBuild) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
     }
   }
 

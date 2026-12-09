@@ -83,6 +83,28 @@ import org.json.JSONObject
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import com.lospiotros.tspart.ui.FeaturesDialog
+import com.lospiotros.tspart.ui.FitText
+import com.lospiotros.tspart.ui.LocalShowHints
+import com.lospiotros.tspart.ui.LongJobDialog
+import com.lospiotros.tspart.ui.Note
+import com.lospiotros.tspart.ui.TourDialog
+import com.lospiotros.tspart.ui.UndoSnackbar
+import com.lospiotros.tspart.ui.WithHelp
 import com.lospiotros.tspart.ui.AboutDialog
 import com.lospiotros.tspart.ui.LanguageDialog
 import com.lospiotros.tspart.ui.EditScreen
@@ -132,7 +154,9 @@ class MainActivity : ComponentActivity() {
     setContent {
       // Arabic reads right to left, also when the phone itself is set to another language
       CompositionLocalProvider(LocalLayoutDirection provides if (I18n.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        TspTheme { AppScreen(vm, ::share, ::shareText) }
+        TspTheme(highContrast = vm.ui.highContrast) {
+          CompositionLocalProvider(LocalShowHints provides vm.ui.shown(Feature.HelpTexts)) { AppScreen(vm, ::share, ::shareText) }
+        }
       }
     }
     if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -142,7 +166,8 @@ class MainActivity : ComponentActivity() {
     if (savedInstanceState == null) DebugTools.onStart(vm, intent)
   }
 
-  override fun onStop() { super.onStop(); vm.autosave() }
+  override fun onStart() { super.onStart(); vm.onScreen = true }
+  override fun onStop() { super.onStop(); vm.onScreen = false; vm.autosave() }
 
   private fun shareText(text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -185,8 +210,26 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
   }
   val pickPhoto = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
   var screen by rememberSaveable { mutableStateOf(Screen.Main) }
-  var step by rememberSaveable { mutableStateOf(Step.Photo) }
+  // the step that was open last time (also after the app was closed)
+  var step by rememberSaveable { mutableStateOf(runCatching { Step.valueOf(vm.ui.lastStep) }.getOrDefault(Step.Photo)) }
+  LaunchedEffect(step) { vm.ui.setLastStep(step.name) }
+  var visited by rememberSaveable { mutableStateOf(setOf(Step.Photo.name)) }
+  LaunchedEffect(step) { visited = visited + step.name }
   var menu by remember { mutableStateOf(false) }
+  var featuresOpen by rememberSaveable { mutableStateOf(false) }
+  if (featuresOpen) FeaturesDialog(vm.ui) { featuresOpen = false }
+  var tourOpen by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(vm.ready) { if (vm.ready && !vm.ui.tourSeen) tourOpen = true }
+  if (tourOpen) TourDialog { tourOpen = false; vm.ui.markTourSeen(true) }
+  var bigView by rememberSaveable { mutableStateOf(false) }
+  if (bigView) FullScreenDrawing(vm) { bigView = false }
+  var editTool by rememberSaveable { mutableStateOf<String?>(null) }
+  // Generate asks first when the drawing takes long to make or to plot
+  var longJob by remember { mutableStateOf<String?>(null) }
+  longJob?.let { LongJobDialog(it, onGo = { longJob = null; vm.generate() }, onCancel = { longJob = null }) }
+  val generate: () -> Unit = { val w = vm.longJobWarning(); if (w != null) longJob = w else vm.generate() }
+  val snack = remember { SnackbarHostState() }
+  UndoSnackbar(vm, snack)
   var presetsOpen by rememberSaveable { mutableStateOf(false) }
   var aboutOpen by rememberSaveable { mutableStateOf(false) }
   var historyOpen by rememberSaveable { mutableStateOf(false) }
@@ -230,7 +273,7 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
   when (screen) {
     Screen.Main -> Unit
     Screen.Plotter -> { PlotterScreen(vm, back); return }
-    Screen.Edit -> if (vm.picture != null) { EditScreen(vm, back); return }
+    Screen.Edit -> if (vm.picture != null) { EditScreen(vm, editTool) { editTool = null; back() }; return }
     Screen.Sim -> if (vm.info != null) { SimScreen(vm, back); return }
   }
   val shareCard: () -> Unit = {
@@ -245,7 +288,8 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
     }
   }
   val panel = @Composable {
-    StepPanel(vm, step, pickPhoto, { screen = Screen.Edit }, { screen = Screen.Sim }, { sendAsk = true }, shareCard) {
+    StepPanel(vm, step, { step = it }, pickPhoto, { screen = Screen.Edit }, { editTool = "Subject"; screen = Screen.Edit },
+      { screen = Screen.Sim }, { sendAsk = true }, shareCard, generate) {
       scope.launch { share(vm.exportSvg(), "image/svg+xml") }
     }
   }
@@ -260,22 +304,35 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
             IconButton(onClick = { menu = true }, enabled = vm.ready && !vm.busy,
               modifier = Modifier.semantics { contentDescription = tr("More") }) { Text(tr("⋮"), style = MaterialTheme.typography.titleLarge) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-              DropdownMenuItem(text = { Text(tr("History...")) }, onClick = { menu = false; historyOpen = true })
-              DropdownMenuItem(text = { Text(tr("Open project...")) }, onClick = { menu = false; openDoc.launch(arrayOf("*/*")) })
-              DropdownMenuItem(text = { Text(tr("Save project...")) }, enabled = vm.picture != null,
-                onClick = { menu = false; saveDoc.launch("${vm.pictureName}.tspart") })
-              DropdownMenuItem(text = { Text(tr("Presets...")) }, onClick = { menu = false; presetsOpen = true })
-              DropdownMenuItem(text = { Text(tr("Language")) }, onClick = { menu = false; languageOpen = true })
-              DropdownMenuItem(text = { Text(tr("About")) }, onClick = { menu = false; aboutOpen = true })
+              // hold an item to see what it does
+              @Composable fun Item(label: String, help: String, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+                WithHelp(tr(help)) { DropdownMenuItem(text = { Text(tr(label)) }, enabled = enabled, trailingIcon = trailing, onClick = { menu = false; onClick() }) }
+              if (vm.ui.shown(Feature.Projects)) {
+                Item("History...", "Drawings you made before. Tap one to open it again.") { historyOpen = true }
+                Item("Open project...", "Open a .tspart file: the photo, its edits and all settings.") { openDoc.launch(arrayOf("*/*")) }
+                Item("Save project...", "Save the photo, its edits and all settings in one .tspart file.", enabled = vm.picture != null) {
+                  saveDoc.launch("${vm.pictureName}.tspart")
+                }
+              }
+              if (vm.ui.shown(Feature.Presets)) Item("Presets...", "Save the current settings under a name, or use saved ones.") { presetsOpen = true }
+              HorizontalDivider()
+              Item("Features...", "Switch off parts of the app you do not use, so the screens stay simple.") { featuresOpen = true }
+              Item("High contrast", "Black and white colours with strong outlines, easier to read.",
+                trailing = { Checkbox(checked = vm.ui.highContrast, onCheckedChange = null) }) { vm.ui.useHighContrast(!vm.ui.highContrast) }
+              Item("Language", "The language of the app.") { languageOpen = true }
+              Item("How it works", "The short tour from the first start.") { tourOpen = true }
+              Item("About", "Version, licence and the parts the app is built from.") { aboutOpen = true }
             }
           }
         },
       )
     },
-    bottomBar = { if (vm.picture != null) ActionBar(vm) { scope.launch { share(vm.export(), "text/plain") } } },
+    snackbarHost = { SnackbarHost(snack) },
+    bottomBar = { if (vm.picture != null) ActionBar(vm, generate) { scope.launch { share(vm.export(), "text/plain") } } },
   ) { inner ->
     if (vm.picture == null) {
-      EmptyState(Modifier.padding(inner), vm.ready, vm.status, pickPhoto) { historyOpen = true }
+      EmptyState(Modifier.padding(inner), vm.ready, vm.status, pickPhoto,
+        if (vm.ui.shown(Feature.Projects)) ({ historyOpen = true }) else null)
       return@Scaffold
     }
     BoxWithConstraints(Modifier.padding(inner).fillMaxSize()) {
@@ -283,10 +340,10 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
         // tablet / unfolded: the drawing on the left, the step's settings beside it
         Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
           Column(Modifier.weight(1.1f)) {
-            StepBar(step) { step = it }
-            Drawing(vm, Modifier.weight(1f).padding(vertical = 8.dp))
+            StepBar(vm, step, visited) { step = it }
+            Drawing(vm, Modifier.weight(1f).padding(vertical = 8.dp)) { bigView = true }
           }
-          Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+          Column(Modifier.weight(1f).verticalScroll(stepScroll(vm, step)).padding(vertical = 12.dp)) {
             panel(); Spacer(Modifier.height(8.dp))
           }
         }
@@ -297,13 +354,13 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
         BottomSheetScaffold(
           sheetPeekHeight = peek,
           sheetContent = {
-            Column(Modifier.fillMaxWidth().heightIn(max = full).verticalScroll(rememberScrollState())
+            Column(Modifier.fillMaxWidth().heightIn(max = full).verticalScroll(stepScroll(vm, step))
               .padding(horizontal = 16.dp)) { panel(); Spacer(Modifier.height(16.dp)) }
           },
         ) {
           Column(Modifier.fillMaxSize().padding(bottom = peek + 4.dp)) {
-            StepBar(step) { step = it }
-            Drawing(vm, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp))
+            StepBar(vm, step, visited) { step = it }
+            Drawing(vm, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp)) { bigView = true }
           }
         }
       }
@@ -317,57 +374,111 @@ private fun AppScreen(vm: AppViewModel, share: (List<File>?, String) -> Unit, sh
 private enum class Step {
   Photo, Style, Paper, Draw;
   val title get() = when (this) { Photo -> tr("Photo"); Style -> tr("Style"); Paper -> tr("Paper"); Draw -> tr("Draw") }
+  /** What the step is for (long press on its tab). */
+  val help get() = when (this) {
+    Photo -> tr("Pick and edit the photo.")
+    Style -> tr("Choose how the line is drawn.")
+    Paper -> tr("Paper size, margin, frame and signature.")
+    Draw -> tr("Make the drawing and send it to the plotter.")
+  }
 }
 
+/** The sheet's scroll position for each step, kept when the app closes. */
 @Composable
-private fun StepBar(step: Step, onPick: (Step) -> Unit) {
+private fun stepScroll(vm: AppViewModel, step: Step): ScrollState {
+  val sc = remember(step) { ScrollState(vm.ui.scrollOf(step.name)) }
+  LaunchedEffect(sc) {
+    snapshotFlow { sc.value }.collectLatest { delay(600); vm.ui.setScroll(step.name, it) }
+  }
+  return sc
+}
+
+/** Steps with a mark: ✓ done, ! needs a look (paper outside the safe area), • not yet. */
+@Composable
+private fun StepBar(vm: AppViewModel, step: Step, visited: Set<String>, onPick: (Step) -> Unit) {
+  val areaProblem = (vm.info?.optJSONArray("area_errors")?.length() ?: 0) > 0
   Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     Step.entries.forEachIndexed { i, s ->
-      FilterChip(selected = s == step, onClick = { onPick(s) }, modifier = Modifier.weight(1f),
-        label = { Text("${i + 1} · ${s.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+      val (mark, state) = when {
+        s == Step.Paper && areaProblem -> "!" to tr("needs a look")
+        s == Step.Draw -> if (vm.info != null) "✓" to tr("done") else "•" to tr("not yet")
+        s == Step.Photo -> if (vm.picture != null) "✓" to tr("done") else "•" to tr("not yet")
+        s.name in visited -> "✓" to tr("done")
+        else -> "•" to tr("not yet")
+      }
+      Box(Modifier.weight(1f)) {
+        WithHelp(s.help) {
+          FilterChip(selected = s == step, onClick = { onPick(s) }, modifier = Modifier.fillMaxWidth()
+            .semantics { stateDescription = state },
+            label = { FitText("${i + 1} · ${s.title} $mark") })
+        }
+      }
+    }
+  }
+}
+
+/** One plain sentence: what to do here, and a button to the next step. */
+@Composable
+private fun NextStep(text: String, next: Step?, onNext: (Step) -> Unit) {
+  Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+      if (next != null) TextButton(onClick = { onNext(next) }) {
+        FitText(tr("Next:") + " " + next.title + if (LocalLayoutDirection.current == LayoutDirection.Rtl) " ←" else " →")
+      }
     }
   }
 }
 
 @Composable
 private fun StepPanel(
-  vm: AppViewModel, step: Step, pickPhoto: () -> Unit, onEdit: () -> Unit, onWatch: () -> Unit,
-  onSend: () -> Unit, onShareCard: () -> Unit, onShareSvg: () -> Unit,
+  vm: AppViewModel, step: Step, onStep: (Step) -> Unit, pickPhoto: () -> Unit, onEdit: () -> Unit, onCutOut: () -> Unit,
+  onWatch: () -> Unit, onSend: () -> Unit, onShareCard: () -> Unit, onGenerate: () -> Unit, onShareSvg: () -> Unit,
 ) {
   val enabled = !vm.busy
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when (step) {
       Step.Photo -> {
+        NextStep(tr("Happy with the photo? Then choose a style."), Step.Style, onStep)
         SectionTitle(tr("Photo"))
         Text(vm.pictureName, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          OutlinedButton(onClick = pickPhoto, enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr("New photo")) }
-          OutlinedButton(onClick = onEdit, enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr("Edit photo")) }
+          WithHelp(tr("Pick another photo from your phone.")) {
+            OutlinedButton(onClick = pickPhoto, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { FitText(tr("New photo")) }
+          }
+          WithHelp(tr("Crop, turn, mirror, brighten, or remove the background.")) {
+            OutlinedButton(onClick = onEdit, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { FitText(tr("Edit photo")) }
+          }
         }
         Hint(tr("Crop, turn, brighten or cut out the background in Edit photo."))
       }
       Step.Style -> {
+        NextStep(tr("Tap a style. The picture above shows a quick preview."), Step.Paper, onStep)
         SectionTitle(tr("Style"))
-        StylePicker(vm)
+        StylePicker(vm, if (vm.ui.shown(Feature.Cutout)) onCutOut else null)
         Fields(vm, "drawing", skip = "line_style") {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          if (vm.ui.shown(Feature.Suggest)) Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.suggestDots() }, enabled = enabled) { Text(tr("Suggest for paper")) }
+            WithHelp(tr("Sets the dot count that suits this paper size and photo.")) {
+              TextButton(onClick = { vm.withUndo(tr("Dot count suggested.")) { vm.suggestDots() } }, enabled = enabled) { Text(tr("Suggest for paper")) }
+            }
           }
         }
       }
       Step.Paper -> {
+        NextStep(tr("Check the paper size. Then go to Draw."), Step.Draw, onStep)
         SectionTitle(tr("Paper"))
         Fields(vm, "paper")
       }
       Step.Draw -> {
         val info = vm.info
-        if (info == null) Hint(tr("Press Generate drawing to turn the photo into one line."))
-        else {
-          ResultCard(info, vm.link.isSet && !vm.link.busy, onSend, onWatch, onShareCard)
-          TextButton(onClick = onShareSvg, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-            Text(tr("Share SVG (for other plotter software)"))
-          }
+        if (info == null) {
+          NextStep(tr("Press Generate drawing below to turn the photo into one line."), null, onStep)
+          if (!vm.busy) Text(tr("Takes about %d s on this phone.").format(maxOf(5, vm.ui.makeSeconds(vm.stipples) * maxOf(1, vm.pens.size))) + " " +
+            vm.plotEstimate(vm.stipples) + ".", style = MaterialTheme.typography.bodyMedium)
+        } else {
+          NextStep(tr(if (vm.ui.shown(Feature.Cncjs)) "Share the G-code with your plotter, or send it straight to CNCjs." else "Share the G-code with your plotter."), null, onStep)
+          ResultCard(vm, info, onSend, onWatch, onShareCard, onShareSvg)
         }
       }
     }
@@ -378,12 +489,22 @@ private fun StepPanel(
 private fun Fields(vm: AppViewModel, group: String, skip: String = "", top: @Composable () -> Unit = {}) {
   var more by rememberSaveable(group) { mutableStateOf(false) }
   top()
-  for (f in vm.fields) {
-    if (f.group != group || f.key == skip || (f.advanced && !more) || !visible(f) { vm.value(it) }) continue
-    FieldControl(f, vm.value(f.key), !vm.busy) { vm.change(f.key, it) }
+  val inGroup = vm.fields.filter { it.group == group && it.key != skip }
+  for (f in inGroup) {
+    if (vm.ui.hiddenKey(f.key) || (f.advanced && !more) || !visible(f) { vm.value(it) }) continue
+    val extra: ((Double) -> String?)? = if (f.key == "stipples") ({ d -> vm.plotEstimate(d.toInt()) }) else null
+    FieldControl(f, vm.value(f.key), !vm.busy, extra) { vm.change(f.key, it) }
   }
-  TextButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth()) {
-    Text(if (more) tr("Fewer options") else tr("More options"))
+  // a switched-off feature never changes the drawing silently: say what it still sets
+  val hiddenInUse = inGroup.filter { vm.ui.hiddenKey(it.key) && vm.store.isChanged(it.key) && visible(it) { k -> vm.value(k) } }
+  if (hiddenInUse.isNotEmpty()) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(12.dp)) {
+      Note(tr("Hidden in Features..., still in use:") + " " + hiddenInUse.joinToString("; ") { "${it.label} = ${vm.value(it.key)}" },
+        Modifier.padding(10.dp))
+    }
+  }
+  if (inGroup.any { it.advanced }) TextButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth()) {
+    Text((if (more) tr("Fewer options") else tr("More options")) + if (more) " ▴" else " ▾")
   }
 }
 
@@ -394,10 +515,10 @@ private fun Fields(vm: AppViewModel, group: String, skip: String = "", top: @Com
  * While Generate runs the dots appear on it as the engine places them. Pinch or double tap to zoom.
  */
 @Composable
-private fun Drawing(vm: AppViewModel, modifier: Modifier) {
+private fun Drawing(vm: AppViewModel, modifier: Modifier, onExpand: () -> Unit) {
   var mode by rememberSaveable { mutableStateOf(0) }            // 0 drawing, 1 photo, 2 compare
   var split by rememberSaveable { mutableFloatStateOf(0.5f) }
-  val canCompare = vm.info != null && vm.photoOnPaper != null
+  val canCompare = vm.info != null && vm.photoOnPaper != null && vm.ui.shown(Feature.SharePicture)
   val shown = if (mode == 2 && !canCompare) 0 else mode
   val photo = vm.photoOnPaper ?: vm.picture
   val live = vm.liveDots
@@ -441,6 +562,21 @@ private fun Drawing(vm: AppViewModel, modifier: Modifier) {
             }
           } else {
             if (bmp != null) Image(bmp, tr("Your drawing"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            // long straight moves drawn in red, so they can be seen before plotting (preview only)
+            val jl = vm.jumps
+            if (shown == 0 && jl != null && jl.isNotEmpty() && vm.ui.showJumps && bmp != null) {
+              val red = Color(0xFFD32F2F)
+              Canvas(Modifier.fillMaxSize()) {
+                // the picture is fitted into the box keeping its shape
+                val r = bmp.width.toFloat() / bmp.height
+                val w = minOf(size.width, size.height * r); val h = w / r
+                val ox = (size.width - w) / 2; val oy = (size.height - h) / 2
+                for (i in 0 until jl.size / 4) {
+                  drawLine(red, Offset(ox + jl[4 * i] * w, oy + jl[4 * i + 1] * h), Offset(ox + jl[4 * i + 2] * w, oy + jl[4 * i + 3] * h),
+                    strokeWidth = 2.dp.toPx() / z.zoom, cap = StrokeCap.Round)
+                }
+              }
+            }
             if (shown == 2 && photoBmp != null) {
               Image(photoBmp, tr("Photo"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
                 .drawWithContent { clipRect(right = size.width * split) { this@drawWithContent.drawContent() } })
@@ -455,6 +591,12 @@ private fun Drawing(vm: AppViewModel, modifier: Modifier) {
         if (vm.previewBusy && shown != 1 && live == null) {
           CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(22.dp), strokeWidth = 2.dp)
         }
+        if (live == null) Box(Modifier.align(Alignment.TopStart).padding(4.dp)) {
+          WithHelp(tr("Show the drawing on the whole screen, with pinch to zoom.")) {
+            FilledTonalIconButton(onClick = onExpand, modifier = Modifier.size(48.dp)
+              .semantics { contentDescription = tr("Full screen") }) { Text("⤢", style = MaterialTheme.typography.titleLarge) }
+          }
+        }
       }
     }
     Spacer(Modifier.height(8.dp))
@@ -463,17 +605,34 @@ private fun Drawing(vm: AppViewModel, modifier: Modifier) {
         if (canCompare) tr("Compare") else null)
       labels.forEachIndexed { i, label ->
         SegmentedButton(selected = i == shown, onClick = { mode = i },
-          shape = SegmentedButtonDefaults.itemShape(i, labels.size), icon = {}) { Text(label, maxLines = 1) }
+          shape = SegmentedButtonDefaults.itemShape(i, labels.size), icon = {}) { FitText(label) }
       }
     }
   }
 }
 
 
+/** The drawing (or photo) on the whole screen, pinch and double-tap to zoom. */
+@Composable
+private fun FullScreenDrawing(vm: AppViewModel, onClose: () -> Unit) {
+  Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val bmp = rememberBitmap(vm.preview ?: vm.photoOnPaper ?: vm.picture, maxSide = 4096)
+    val z = remember { ZoomState(maxZoom = 12f) }
+    Box(Modifier.fillMaxSize().background(Color.White).zoomGestures(z)) {
+      Box(Modifier.fillMaxSize().zoomed(z)) {
+        if (bmp != null) Image(bmp, tr("Your drawing"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+      }
+      Button(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { Text(tr("Close")) }
+      Text(tr("Pinch to zoom, double-tap to see the whole sheet."), color = Color.DarkGray,
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp))
+    }
+  }
+}
+
 // ---------------------------------------------------------------- empty state
 
 @Composable
-private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick: () -> Unit, history: () -> Unit) {
+private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick: () -> Unit, history: (() -> Unit)?) {
   Column(
     modifier.fillMaxSize().padding(28.dp),
     verticalArrangement = Arrangement.Center,
@@ -494,9 +653,13 @@ private fun EmptyState(modifier: Modifier, ready: Boolean, status: String, pick:
     Button(onClick = pick, enabled = ready, modifier = Modifier.fillMaxWidth().height(52.dp)) {
       Text(if (ready) tr("Choose a photo") else tr("Getting ready..."))
     }
-    if (ready) TextButton(onClick = history) { Text(tr("History...")) }
+    if (ready && history != null) TextButton(onClick = history) { Text(tr("History...")) }
     if (!ready) {
       Spacer(Modifier.height(12.dp))
+      // the very first start unpacks the engine, which takes a few seconds longer
+      Text(tr("Getting the drawing engine ready. The first start after installing takes longer (about 10 s)."),
+        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(Modifier.height(6.dp))
       Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
@@ -522,45 +685,76 @@ private fun Squiggle(modifier: Modifier) {
 
 // ---------------------------------------------------------------- results
 
+/**
+ * The finished drawing: the two numbers that matter, the rest behind Details, the plotter button
+ * and every other action in one "More" menu (hold an item to see what it does).
+ */
 @Composable
-private fun ResultCard(info: JSONObject, canSend: Boolean, onSend: () -> Unit, onWatch: () -> Unit, onShareCard: () -> Unit) {
+private fun ResultCard(vm: AppViewModel, info: JSONObject, onSend: () -> Unit, onWatch: () -> Unit, onShareCard: () -> Unit, onShareSvg: () -> Unit) {
   val errors = info.optJSONArray("area_errors")
+  val ok = errors == null || errors.length() == 0
+  val colour = info.optString("pens").isNotEmpty()
+  var details by rememberSaveable { mutableStateOf(false) }
+  var actions by remember { mutableStateOf(false) }
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      Text(tr("Ready to plot"), style = MaterialTheme.typography.titleLarge)
+      Text(tr("Ready to plot"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
       Row(Modifier.fillMaxWidth()) {
         Stat("Plot time", "≈ ${info.optInt("estimated_plot_min")} min", Modifier.weight(1f))
         Stat("Line", "${info.optDouble("line_length_m")} m", Modifier.weight(1f))
       }
-      Row(Modifier.fillMaxWidth()) {
-        Stat("Size", "${info.optString("drawing_size_mm")} mm", Modifier.weight(1f))
-        Stat("Longest jump", "${info.optDouble("longest_jump_mm")} mm", Modifier.weight(1f))
+      if (details) {
+        Row(Modifier.fillMaxWidth()) {
+          Stat("Size", "${info.optString("drawing_size_mm")} mm", Modifier.weight(1f))
+          Stat("Longest jump", "${info.optDouble("longest_jump_mm")} mm", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth()) {
+          Stat("Dots", "%,d".format(info.optInt("stipples")), Modifier.weight(1f))
+          Stat("Long jumps", "${info.optInt("long_jumps")} (${info.optDouble("long_jumps_m")} m)", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth()) {
+          Stat("Starts at", info.optString("start_point"), Modifier.weight(1f))
+          Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
+        }
       }
-      Row(Modifier.fillMaxWidth()) {
-        Stat("Dots", "%,d".format(info.optInt("stipples")), Modifier.weight(1f))
-        Stat("Long jumps", "${info.optInt("long_jumps")} (${info.optDouble("long_jumps_m")} m)", Modifier.weight(1f))
-      }
-      Row(Modifier.fillMaxWidth()) {
-        Stat("Starts at", info.optString("start_point"), Modifier.weight(1f))
-        Stat("Ends at", info.optString("end_point"), Modifier.weight(1f))
-      }
-      val pens = info.optString("pens")
-      if (pens.isNotEmpty()) {
-        Text(tr("Colour layers, one G-code file per pen, in this order: %s. Plot them one after another on the same paper and change the pen between files. Time and line are for all pens.").format(pens),
+      TextButton(onClick = { details = !details }) { Text((if (details) tr("Fewer details") else tr("Details")) + if (details) " ▴" else " ▾") }
+      if (colour) {
+        Text(tr("Colour layers, one G-code file per pen, in this order: %s. Plot them one after another on the same paper and change the pen between files. Time and line are for all pens.").format(info.optString("pens")),
           style = MaterialTheme.typography.bodyMedium)
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (pens.isEmpty()) OutlinedButton(onClick = onWatch, modifier = Modifier.weight(1f)) { Text(tr("Watch it plot")) }
-        OutlinedButton(onClick = onShareCard, modifier = Modifier.weight(1f)) { Text(tr("Share picture")) }
+      // CNCjs takes one file: with colour pens the button is there but greyed, with the reason
+      if (vm.ui.shown(Feature.Cncjs) && vm.link.isSet && ok) {
+        WithHelp(tr("Loads the drawing into CNCjs on the plotter's computer. It does not start: you press Start there.")) {
+          Button(onClick = onSend, enabled = !colour && !vm.link.busy && !vm.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            FitText(tr("Send to plotter"))
+          }
+        }
+        if (colour) Note(tr("Colour layers: share the files and load them into CNCjs one pen at a time."))
       }
-      if (canSend && (errors == null || errors.length() == 0)) {
-        Button(onClick = onSend, modifier = Modifier.fillMaxWidth()) { Text(tr("Send to plotter")) }
+      Box {
+        OutlinedButton(onClick = { actions = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+          FitText(tr("More actions") + " ▾")
+        }
+        DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+          @Composable fun Item(label: String, help: String, onClick: () -> Unit) = WithHelp(tr(help)) {
+            DropdownMenuItem(text = { Text(tr(label)) }, onClick = { actions = false; onClick() })
+          }
+          if (!colour && vm.ui.shown(Feature.Watch)) Item("Watch it plot", "See the pen draw the line, faster than the real plotter, with the time it takes.", onWatch)
+          if (vm.ui.shown(Feature.SharePicture)) Item("Share picture", "A picture of the drawing beside the photo, with the plot time, to show others.", onShareCard)
+          if (vm.ui.shown(Feature.Svg)) Item("Share SVG (for other plotter software)", "The line as an SVG file, for Inkscape, AxiDraw and other plotter software.", onShareSvg)
+          val n = (vm.jumps?.size ?: 0) / 4
+          if (n > 0) WithHelp(tr("Long straight moves the pen draws across the drawing, marked in red. Only the preview changes, not the G-code.")) {
+            DropdownMenuItem(text = { Text(tr("Show long jumps in red") + " ($n)") },
+              trailingIcon = { Checkbox(checked = vm.ui.showJumps, onCheckedChange = null) },
+              onClick = { vm.ui.useShowJumps(!vm.ui.showJumps) })
+          }
+        }
       }
-      if (errors != null && errors.length() > 0) {
+      if (!ok) {
         Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
           Text(
             tr("Outside the plotter's safe area, so no G-code can be saved.") + " " +
-              List(errors.length()) { errors.getString(it) }.joinToString(" "),
+              List(errors!!.length()) { errors.getString(it) }.joinToString(" "),
             Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer,
             style = MaterialTheme.typography.bodyMedium,
           )
@@ -576,7 +770,7 @@ private val LTR_END = Char(0x2069).toString()
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {
-  Column(modifier) {
+  Column(modifier.semantics(mergeDescendants = true) {}) {
     Text(tr(label), style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
     // numbers and units stay left to right, also in Arabic
@@ -587,7 +781,7 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 // ---------------------------------------------------------------- bottom action bar
 
 @Composable
-private fun ActionBar(vm: AppViewModel, onShare: () -> Unit) {
+private fun ActionBar(vm: AppViewModel, onGenerate: () -> Unit, onShare: () -> Unit) {
   Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
       AnimatedVisibility(vm.busy) {
@@ -611,15 +805,25 @@ private fun ActionBar(vm: AppViewModel, onShare: () -> Unit) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
           vm.busy -> OutlinedButton(onClick = { vm.cancel() }, modifier = Modifier.weight(1f).height(52.dp)) {
-            Text(tr("Cancel"))
+            FitText(tr("Cancel"))
           }
           vm.info != null -> {
-            OutlinedButton(onClick = { vm.generate() }, modifier = Modifier.weight(1f).height(52.dp)) { Text(tr("Generate again")) }
-            Button(onClick = onShare, modifier = Modifier.weight(1.4f).height(52.dp),
-              enabled = (vm.info?.optJSONArray("area_errors")?.length() ?: 0) == 0) { Text(tr("Share G-code")) }
+            Box(Modifier.weight(1f)) {
+              WithHelp(tr("Make the drawing again, for example after changing a setting.")) {
+                OutlinedButton(onClick = onGenerate, modifier = Modifier.fillMaxWidth().height(52.dp)) { FitText(tr("Generate again")) }
+              }
+            }
+            Box(Modifier.weight(1.4f)) {
+              WithHelp(tr("Send the G-code file to another app: files, e-mail, or the plotter's software.")) {
+                Button(onClick = onShare, modifier = Modifier.fillMaxWidth().height(52.dp),
+                  enabled = (vm.info?.optJSONArray("area_errors")?.length() ?: 0) == 0) { FitText(tr("Share G-code")) }
+              }
+            }
           }
-          else -> Button(onClick = { vm.generate() }, modifier = Modifier.weight(1f).height(52.dp)) {
-            Text(tr("Generate drawing"))
+          else -> Box(Modifier.weight(1f)) {
+            WithHelp(tr("Turn the photo into one continuous line. This takes a minute or so.")) {
+              Button(onClick = onGenerate, modifier = Modifier.fillMaxWidth().height(52.dp)) { FitText(tr("Generate drawing")) }
+            }
           }
         }
       }

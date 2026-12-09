@@ -55,6 +55,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.lospiotros.tspart.AppViewModel
 import com.lospiotros.tspart.Field
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import com.lospiotros.tspart.Feature
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,7 +73,7 @@ private enum class Tool(val label: String) {
   }
 }
 
-private const val BRUSH = 0.025   // brush radius, fraction of the longer side
+private const val BRUSH = 0.025   // default brush radius, fraction of the longer side
 
 private fun tone(key: String, label: String, lo: Double, hi: Double, help: String) =
   Field(key, label, "photo", "int", lo, hi, 1.0, "", help, emptyList(), false).translated()
@@ -87,12 +90,18 @@ private val SOFT get() = tone("soft", tr("Soft edge"), 0.0, 100.0, tr("Fade the 
 /** Photo editing: crop, turn, mirror, background removal with brushes, tone. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
+fun EditScreen(vm: AppViewModel, startTool: String? = null, onClose: () -> Unit) {
   BackHandler(onBack = onClose)
   LaunchedEffect(Unit) { vm.refreshEditView() }
-  var tool by rememberSaveable { mutableStateOf(Tool.Crop) }
+  val cutoutOn = vm.ui.shown(Feature.Cutout)
+  var tool by rememberSaveable { mutableStateOf(startTool?.let { runCatching { Tool.valueOf(it) }.getOrNull() } ?: Tool.Crop) }
+  if (!cutoutOn && tool != Tool.Crop) tool = Tool.Crop
+  val tools = if (cutoutOn) Tool.entries else listOf(Tool.Crop)
+  var brush by rememberSaveable { mutableStateOf(BRUSH.toFloat()) }
   val p = vm.prep
-  Scaffold(topBar = {
+  val snack = remember { SnackbarHostState() }
+  UndoSnackbar(vm, snack)
+  Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = {
     CenterAlignedTopAppBar(
       title = { Text(tr("Edit photo"), style = MaterialTheme.typography.titleLarge) },
       navigationIcon = { TextButton(onClick = onClose) { Text(tr("Done")) } },
@@ -102,25 +111,33 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
       Modifier.padding(inner).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      PhotoCanvas(vm, tool)
+      PhotoCanvas(vm, tool, brush.toDouble())
       if (vm.editBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        Tool.entries.forEachIndexed { i, t ->
+      if (tools.size > 1) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        tools.forEachIndexed { i, t ->
           SegmentedButton(selected = t == tool, onClick = { tool = t }, icon = {},
-            shape = SegmentedButtonDefaults.itemShape(i, Tool.entries.size)) { Text(tr(t.label)) }
+            modifier = Modifier.heightIn(min = 48.dp),
+            shape = SegmentedButtonDefaults.itemShape(i, tools.size)) { WithHelp(t.help) { FitText(tr(t.label)) } }
         }
       }
-      Hint(tool.help)
+      Note(tool.help)
+      if (tool == Tool.Keep || tool == Tool.Remove) {
+        // a bigger brush is easier for less steady hands
+        FieldControl(Field("brush", tr("Brush size"), "photo", "float", 1.0, 8.0, 0.5, "%",
+          tr("Bigger is easier to paint with; smaller follows edges closely."), emptyList(), false),
+          (brush * 100).toDouble(), true) { brush = ((it as Number).toFloat() / 100f) }
+      }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val rot = p.optInt("rotate", 0)
-        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 90) % 360)) }, Modifier.weight(1f)) { Text(tr("Turn left")) }
-        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 270) % 360)) }, Modifier.weight(1f)) { Text(tr("Turn right")) }
-        OutlinedButton(onClick = { vm.edit(JSONObject().put("flip", !p.optBoolean("flip"))) }, Modifier.weight(1f)) { Text(tr("Mirror")) }
+        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 90) % 360)) }, Modifier.weight(1f).heightIn(min = 48.dp)) { FitText(tr("Turn left")) }
+        OutlinedButton(onClick = { vm.edit(JSONObject().put("rotate", (rot + 270) % 360)) }, Modifier.weight(1f).heightIn(min = 48.dp)) { FitText(tr("Turn right")) }
+        OutlinedButton(onClick = { vm.edit(JSONObject().put("flip", !p.optBoolean("flip"))) }, Modifier.weight(1f).heightIn(min = 48.dp)) { FitText(tr("Mirror")) }
       }
       if (!p.isNull("crop") && p.has("crop")) {
         TextButton(onClick = { vm.edit(JSONObject().put("crop", JSONObject.NULL)) }) { Text(tr("Show the whole photo (no crop)")) }
       }
-      Section("Background") {
+      if (!cutoutOn && vm.maskInUse) Note(tr("A background cut-out is in use. Background removal is switched off in Features..., so it cannot be changed here."))
+      if (cutoutOn) Section("Background") {
         Button(onClick = { vm.cutOut() }, enabled = !vm.editBusy && !p.isNull("box") && p.has("box"),
           modifier = Modifier.fillMaxWidth()) { Text(if (vm.hasMask) tr("Find the subject again") else tr("Remove background")) }
         if (vm.hasMask) {
@@ -131,7 +148,7 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
           FieldControl(SOFT, p.optInt("soft"), true) { vm.edit(JSONObject().put("soft", it)) }
         }
         if (p.optJSONArray("strokes")?.length() ?: 0 > 0) {
-          TextButton(onClick = { vm.edit(JSONObject().put("strokes", JSONArray())) }) { Text(tr("Clear brush strokes")) }
+          TextButton(onClick = { vm.editWithUndo(tr("Brush strokes cleared."), JSONObject().put("strokes", JSONArray())) }) { Text(tr("Clear brush strokes")) }
         }
       }
       Section("Tone") {
@@ -139,7 +156,7 @@ fun EditScreen(vm: AppViewModel, onClose: () -> Unit) {
           vm.edit(JSONObject().put(f.key, it))
         }
         TextButton(onClick = {
-          vm.edit(JSONObject().put("brightness", 0).put("contrast", 0).put("sharpen", 0).put("black", 0).put("white", 100))
+          vm.editWithUndo(tr("Tone reset."), JSONObject().put("brightness", 0).put("contrast", 0).put("sharpen", 0).put("black", 0).put("white", 100))
         }) { Text(tr("Reset tone")) }
       }
       Spacer(Modifier.height(24.dp))
@@ -167,7 +184,7 @@ private fun Rect.norm() = Rect(minOf(left, right).coerceIn(0f, 1f), minOf(top, b
 private fun Rect.json() = norm().let { JSONArray(listOf(it.left.toDouble(), it.top.toDouble(), it.right.toDouble(), it.bottom.toDouble())) }
 
 @Composable
-private fun PhotoCanvas(vm: AppViewModel, tool: Tool) {
+private fun PhotoCanvas(vm: AppViewModel, tool: Tool, brush: Double) {
   val path = vm.editView
   val bmp = rememberBitmap(path)
   val (w, h) = vm.editSize
@@ -204,7 +221,7 @@ private fun PhotoCanvas(vm: AppViewModel, tool: Tool) {
             dragBox = null
             if (dragStroke.isNotEmpty()) {
               val pts = JSONArray(dragStroke.map { JSONArray(listOf(it.x.toDouble(), it.y.toDouble())) })
-              val all = JSONArray((vm.prep.optJSONArray("strokes") ?: JSONArray()).toString()).put(JSONArray(listOf(tool.name.lowercase(), BRUSH, pts)))
+              val all = JSONArray((vm.prep.optJSONArray("strokes") ?: JSONArray()).toString()).put(JSONArray(listOf(tool.name.lowercase(), brush, pts)))
               vm.edit(JSONObject().put("strokes", all), redrawPhoto = false)
               dragStroke.clear()
             }
@@ -213,16 +230,17 @@ private fun PhotoCanvas(vm: AppViewModel, tool: Tool) {
         )
       }) {
         fun px(f: Offset) = Offset(f.x * size.width, f.y * size.height)
-        val r = (BRUSH * maxOf(size.width, size.height)).toFloat()
-        // brush strokes
-        fun drawStroke(kind: String, pts: List<Offset>) {
+        val side = maxOf(size.width, size.height)
+        // brush strokes, each with the brush size it was painted with
+        fun drawStroke(kind: String, pts: List<Offset>, rad: Double = brush) {
+          val r = (rad * side).toFloat()
           val c = (if (kind == "keep") keepC else removeC).copy(alpha = 0.45f)
           pts.zipWithNext { a, b -> drawLine(c, px(a), px(b), 2 * r, StrokeCap.Round) }
           pts.firstOrNull()?.let { drawCircle(c, r, px(it)) }
         }
         for (i in 0 until strokes.length()) {
           val s = strokes.getJSONArray(i); val a = s.getJSONArray(2)
-          drawStroke(s.getString(0), List(a.length()) { a.getJSONArray(it).let { q -> Offset(q.getDouble(0).toFloat(), q.getDouble(1).toFloat()) } })
+          drawStroke(s.getString(0), List(a.length()) { a.getJSONArray(it).let { q -> Offset(q.getDouble(0).toFloat(), q.getDouble(1).toFloat()) } }, s.optDouble(1, BRUSH))
         }
         if (dragStroke.isNotEmpty()) drawStroke(tool.name.lowercase(), dragStroke.toList())
         // crop: dim what is left out

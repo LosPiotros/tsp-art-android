@@ -1,6 +1,6 @@
 # Release build (phone only)
 
-`gradlew assembleRelease` (APK) or `gradlew bundleRelease` (AAB for Google Play) builds the
+`gradlew assembleRelease` (APK, phones only) or `gradlew bundleRelease` (AAB for Google Play, phone and emulator ABIs; Play gives each phone only its own part) builds the
 arm64-v8a-only app. The adb speed test and the smoke hook are debug-only.
 
 ## Signing key (do this once, yourself)

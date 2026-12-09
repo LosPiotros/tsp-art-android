@@ -182,17 +182,19 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
         Slider(value = t, onValueChange = { t = it; playing = false }, valueRange = 0f..max(d.seconds, 1f),
           modifier = Modifier.semantics { contentDescription = tr("Plot time") })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Button(onClick = { playing = !playing }) { Text(if (playing) tr("Pause") else tr("Play")) }
+          Button(onClick = { playing = !playing }) { FitText(if (playing) tr("Pause") else tr("Play")) }
           SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
             SPEEDS.forEachIndexed { i, sp ->
               SegmentedButton(selected = sp == speed, onClick = { speed = sp }, icon = {},
-                shape = SegmentedButtonDefaults.itemShape(i, SPEEDS.size)) { Text("${sp}×") }
+                shape = SegmentedButtonDefaults.itemShape(i, SPEEDS.size)) { FitText("${sp}×") }
             }
           }
         }
-        if (vm.link.isSet) {
+        if (vm.link.isSet && vm.ui.shown(com.lospiotros.tspart.Feature.Cncjs)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Follow the plotter"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            WithHelp(tr("Reads how far the plotter is from CNCjs every few seconds and moves the pen here to the same place. It never controls the plotter.")) {
+              Text(tr("Follow the plotter"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            }
             Switch(checked = follow, onCheckedChange = { follow = it })
           }
           if (followText.isNotEmpty()) Hint(followText)

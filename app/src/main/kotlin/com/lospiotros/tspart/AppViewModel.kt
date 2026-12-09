@@ -38,6 +38,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   private val prefs = app.getSharedPreferences("tsp", Context.MODE_PRIVATE)
   val store = SettingsStore({ prefs.getString(it, null) }, { k, v -> prefs.edit().putString(k, v).apply() })
   val link = PlotterLink(engine, app.getSharedPreferences("cnc", Context.MODE_PRIVATE))
+  private val uiPrefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+  /** Feature switches and screen preferences (phone only; they never change a drawing). */
+  val ui = UiPrefs({ uiPrefs.getString(it, null) }, { k, v -> uiPrefs.edit().putString(k, v).apply() })
+
+  /** The last change that can be taken back (shown as a snackbar with Undo). */
+  data class Undo(val label: String, val id: Long, val restore: () -> Unit)
+  var undo by mutableStateOf<Undo?>(null); private set
+  private fun offerUndo(label: String, restore: () -> Unit) { undo = Undo(label, System.nanoTime(), restore) }
+  fun runUndo(u: Undo) { if (undo?.id == u.id) { undo = null; u.restore() } }
+  fun dropUndo(u: Undo) { if (undo?.id == u.id) undo = null }
+
+  /** Change settings with a way back: the settings as they were are restored on Undo. */
+  fun withUndo(label: String, block: () -> Unit) {
+    val before = store.settings()
+    block()
+    offerUndo(label) { store.replaceAll(before, keepPlotter = false); changed() }
+  }
+
+  /** True while the app is on screen (a finished drawing then needs no notification). */
+  var onScreen = true
 
   var ready by mutableStateOf(false); private set
   var picture by mutableStateOf<String?>(null); private set     // display PNG path
@@ -98,15 +118,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun value(key: String) = store.value(key)
   fun settings() = store.settings()
   val stipples: Int get() = (value("stipples") as? Number)?.toInt() ?: 0
+  /** The colour pens set (empty = one pen). */
+  val pens: List<String> get() = value("pens")?.toString().orEmpty().split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+
+  /** Rough plot time for a dot count, from the last drawing (for the dot slider). */
+  fun plotEstimate(dots: Int): String {
+    val m = ui.plotMinutes(dots)
+    return tr("≈ %s to plot").format(if (m < 90) tr("%d min").format(m) else tr("%.1f h").format(m / 60.0))
+  }
+
+  /** A warning when this drawing takes long to make or to plot, else null (Generate asks first). */
+  fun longJobWarning(): String? {
+    val n = maxOf(1, pens.size)
+    val make = ui.makeSeconds(stipples) * n
+    val plot = ui.plotMinutes(stipples)
+    if (make < UiPrefs.LONG_MAKE_S && plot < UiPrefs.LONG_PLOT_MIN) return null
+    return tr("This drawing takes about %d min to make on this phone and about %.1f h to plot. Fewer dots make both shorter.")
+      .format(maxOf(1, make / 60), plot / 60.0)
+  }
 
   fun change(key: String, v: Any?, redraw: Boolean = true) { store.change(key, v); if (redraw) changed() }
   fun reset(keys: Collection<String>? = null) { store.reset(keys); changed() }
+  /** Pick a line style; Undo goes back to the one before. */
+  fun pickStyle(key: String) {
+    if (key == styleKey) return
+    val old = styleName(styleKey)
+    withUndo(tr("Style changed from %s.").format(old)) { change("line_style", key) }
+  }
   fun resetDrawing() = reset(fields.filter { it.group != "plotter" }.map { it.key })
 
   val presets get() = store.presets
   fun savePreset(name: String) { store.savePreset(name); status = tr("Preset saved:") + " " + name.trim() }
   fun applyPreset(name: String) {
-    presets[name]?.let { store.replaceAll(it); changed(); status = tr("Preset:") + " " + name }
+    presets[name]?.let { p -> withUndo(tr("Preset used:") + " " + name) { store.replaceAll(p); changed() }; status = tr("Preset:") + " " + name }
   }
   fun deletePreset(name: String) = store.deletePreset(name)
 
@@ -199,6 +243,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       if (!flushEdits()) return@launch
       val redraw = pendingRedraw; pendingRedraw = false
       if (redraw) refreshEditView()
+      refreshPrepState()
       changed()
     }
   }
@@ -211,6 +256,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val r = engine.setEdits(send)
     if (r is EngineResult.Error) { status = r.message; return false }
     return true
+  }
+
+  /** A photo edit that can be taken back (Reset tone, Clear brush strokes). */
+  fun editWithUndo(label: String, values: JSONObject) {
+    val before = JSONObject()
+    for (k in values.keys()) before.put(k, if (prep.has(k)) prep.get(k) else JSONObject.NULL)
+    edit(values, redrawPhoto = values.has("strokes").not())
+    offerUndo(label) { edit(before, redrawPhoto = before.has("strokes").not()) }
+  }
+
+  /** Is there a background cut-out (for the hint on styles that need one). */
+  var maskInUse by mutableStateOf(false); private set
+  private suspend fun refreshPrepState() {
+    (engine.prepState() as? EngineResult.Ok)?.data?.let { maskInUse = it.optBoolean("has_mask") && it.optBoolean("cutout") }
   }
 
   fun cutOut() = viewModelScope.launch {
@@ -301,6 +360,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     history = withContext(Dispatchers.IO) { historyStore.delete(e); historyStore.entries() }
   }
 
+  // ---- Long jumps: straight moves the pen draws across the drawing, marked red in the preview
+  /** x0, y0, x1, y1 as fractions of the paper, four numbers per jump. */
+  var jumps by mutableStateOf<FloatArray?>(null); private set
+  private suspend fun loadJumps() {
+    jumps = (engine.longJumps() as? EngineResult.Ok)?.data?.optJSONArray("lines")?.let { a ->
+      FloatArray(a.length() * 4) { a.getJSONArray(it / 4).getDouble(it % 4).toFloat() }
+    }
+  }
+
   // ---- Plot simulator
   var sim by mutableStateOf<SimData?>(null); private set
 
@@ -354,6 +422,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         picture = r.data.getString("display_png")
         opened++
         clearDrawing()
+        maskInUse = false
         status = tr("Picture open:") + " ${r.data.getInt("w")} x ${r.data.getInt("h")} px."
         changed(delayMs = 0)
       }
@@ -392,7 +461,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
           info = d.getJSONObject("info"); preview = stamped(d.getString("png"))
           (engine.photoOnPaper(settings()) as? EngineResult.Ok)?.let { photoOnPaper = stamped(it.data.getString("png")) }
           refreshAdvice()
+          loadJumps()
         } else changed()
+        refreshPrepState()
         status = if (quiet) tr("Your last drawing.") else tr("Project open.")
       }
       is EngineResult.Error -> if (!quiet) status = r.message
@@ -407,7 +478,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   private fun clearDrawing() {
-    preview = null; info = null; sim = null; photoOnPaper = null; advice = emptyList(); adviceFor = ""
+    preview = null; info = null; sim = null; jumps = null; photoOnPaper = null; advice = emptyList(); adviceFor = ""
     prep = JSONObject(); editView = null; hasMask = false
   }
 
@@ -446,7 +517,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   /** A setting moved: drop the old result and redraw the rough preview after a short pause. */
   private fun changed(delayMs: Long = 400) {
-    info = null; sim = null
+    info = null; sim = null; jumps = null
     if (picture == null) return
     previewCancel?.cancel()
     previewJob?.cancel()
@@ -475,7 +546,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun generate() = viewModelScope.launch {
     if (busy || picture == null) return@launch
     previewCancel?.cancel(); previewsCancel?.cancel()
-    busy = true; progress = 0f; info = null; sim = null; liveDots = null
+    busy = true; progress = 0f; info = null; sim = null; jumps = null; liveDots = null
     val token = CancelToken().also { generateCancel = it }
     val t = System.currentTimeMillis()
     GenerateService.start(app, tr("Generating the drawing"), tr("%,d dots").format(stipples))
@@ -496,8 +567,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
       is EngineResult.Ok -> {
         info = r.data.getJSONObject("info")
         r.data.optString("png").takeIf { it.isNotEmpty() }?.let { preview = stamped(it) }
-        status = tr("Done in %.0f s.").format((System.currentTimeMillis() - t) / 1000.0)
-        remember(info!!)
+        val secs = (System.currentTimeMillis() - t) / 1000.0
+        status = tr("Done in %.0f s.").format(secs)
+        val i = info!!
+        ui.learn(i.optInt("stipples"), i.optInt("estimated_plot_min"), secs / maxOf(1, pens.size))
+        GenerateService.finished(app, tr("Your drawing is ready"),
+          tr("About %d min to plot.").format(i.optInt("estimated_plot_min")), notify = !onScreen)
+        remember(i)
+        loadJumps()
       }
       is EngineResult.Error -> status = r.message
       EngineResult.Cancelled -> status = tr("Cancelled.")

@@ -49,6 +49,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.lospiotros.tspart.AppViewModel
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import com.lospiotros.tspart.Feature
 import org.json.JSONArray
 import kotlin.math.max
 import kotlin.math.min
@@ -58,11 +62,13 @@ import kotlin.math.min
 @Composable
 fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
   BackHandler(onBack = onClose)
+  val snack = remember { SnackbarHostState() }
+  UndoSnackbar(vm, snack)
   val fields = vm.fields.filter { it.group == "plotter" }
   // re-check whenever a value changes (overrides is part of settings())
   LaunchedEffect(vm.settings().toString()) { vm.refreshBoard() }
   LaunchedEffect(Unit) { vm.loadProfiles() }
-  Scaffold(topBar = {
+  Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = {
     CenterAlignedTopAppBar(
       title = { Text(tr("My plotter"), style = MaterialTheme.typography.titleLarge) },
       navigationIcon = { TextButton(onClick = onClose) { Text(tr("Done")) } },
@@ -76,7 +82,7 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
         tr("These numbers describe your pen plotter. The app never saves G-code that leaves the safe area, so set them to match your machine."),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      if (vm.profiles.isNotEmpty()) ProfileCard(vm)
+      if (vm.profiles.isNotEmpty() && vm.ui.shown(Feature.Profiles)) ProfileCard(vm)
       vm.board?.let { BoardSketch(it) }
       if (vm.settingsProblems.isNotEmpty()) {
         Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
@@ -91,8 +97,9 @@ fun PlotterScreen(vm: AppViewModel, onClose: () -> Unit) {
           }
         }
       }
-      LinkCard(vm)
-      OutlinedButton(onClick = { vm.reset(fields.map { it.key }) }, modifier = Modifier.fillMaxWidth()) {
+      if (vm.ui.shown(Feature.Cncjs)) LinkCard(vm)
+      OutlinedButton(onClick = { vm.withUndo(tr("Plotter values reset.")) { vm.reset(fields.map { it.key }) } },
+        modifier = Modifier.fillMaxWidth()) {
         Text(tr("Reset plotter values to the defaults"))
       }
       Spacer(Modifier.height(24.dp))
@@ -172,7 +179,9 @@ private fun ProfileCard(vm: AppViewModel) {
             Text(tr(name), style = MaterialTheme.typography.bodyLarge)
             Hint(tr(description))
           }
-          TextButton(onClick = { vm.applyProfile(key) }, enabled = !vm.busy) { Text(tr("Use")) }
+          WithHelp(tr("Fills in this plotter's values and moves the paper into its safe area. Undo takes it back.")) {
+            TextButton(onClick = { vm.withUndo(tr("Plotter type used:") + " " + tr(name)) { vm.applyProfile(key) } }, enabled = !vm.busy) { Text(tr("Use")) }
+          }
         }
       }
     }

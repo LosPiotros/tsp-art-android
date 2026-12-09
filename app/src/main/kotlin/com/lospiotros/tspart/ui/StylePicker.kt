@@ -32,6 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.lospiotros.tspart.AppViewModel
 import com.lospiotros.tspart.StyleInfo
 import com.lospiotros.tspart.tr
@@ -41,7 +44,7 @@ import com.lospiotros.tspart.tr
  * and on top the styles the engine recommends for this photo, with the reason.
  */
 @Composable
-fun StylePicker(vm: AppViewModel) {
+fun StylePicker(vm: AppViewModel, onCutOut: (() -> Unit)? = null) {
   val current = vm.styleKey
   val enabled = !vm.busy
   // previews are made one by one while this list is on screen, and stop when it goes away
@@ -55,7 +58,7 @@ fun StylePicker(vm: AppViewModel) {
           Text(tr("Recommended for this photo"), style = MaterialTheme.typography.labelLarge)
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StyleCard(vm.styles.firstOrNull { it.key == key } ?: return@Row, vm.stylePreviews[key],
-              key == current, enabled, Modifier.width(110.dp), showText = false) { vm.change("line_style", key) }
+              key == current, enabled, Modifier.width(110.dp), showText = false) { vm.pickStyle(key) }
             Column(Modifier.weight(1f)) {
               Text(vm.styleName(key), style = MaterialTheme.typography.titleMedium)
               Text(tr(reason), style = MaterialTheme.typography.bodySmall)
@@ -69,12 +72,28 @@ fun StylePicker(vm: AppViewModel) {
         }
       }
     }
+    // styles that draw the subject's outline need the background removed first
+    if (current in NEEDS_CUTOUT && !vm.maskInUse && onCutOut != null) {
+      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(tr("This style works best with the subject cut out. Without a cut-out it draws the whole photo."),
+            style = MaterialTheme.typography.bodyMedium)
+          OutlinedButton(onClick = onCutOut, enabled = enabled) { FitText(tr("Cut out the subject")) }
+        }
+      }
+    }
     for ((group, list) in vm.styles.groupBy { it.groupTitle }) {
-      SectionTitle(tr(group))
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SectionTitle(tr(group)) }
+        // the row scrolls sideways; say so, since the last card is cut by the screen edge
+        if (list.size > 2) Text((if (LocalLayoutDirection.current == LayoutDirection.Rtl) "← " else "") + tr("swipe for more") +
+          (if (LocalLayoutDirection.current == LayoutDirection.Rtl) "" else " →"),
+          style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+      }
       LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(list, key = { it.key }) { st ->
           StyleCard(st, vm.stylePreviews[st.key], st.key == current, enabled, Modifier.width(132.dp)) {
-            vm.change("line_style", st.key)
+            vm.pickStyle(st.key)
           }
         }
       }
@@ -89,7 +108,8 @@ private fun StyleCard(
 ) {
   val border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
   else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-  OutlinedCard(onClick = onPick, enabled = enabled, border = border, modifier = modifier) {
+  // hold a card to read the whole description
+  WithHelp(tr(st.name) + ": " + tr(st.description)) { OutlinedCard(onClick = onPick, enabled = enabled, border = border, modifier = modifier) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.White),
       contentAlignment = Alignment.Center) {
       val bmp = rememberBitmap(preview, maxSide = 400)
@@ -101,5 +121,8 @@ private fun StyleCard(
       Text(tr(st.description), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-  }
+  } }
 }
+
+/** Styles that outline the subject and so want a background cut-out. */
+private val NEEDS_CUTOUT = setOf("silhouette_fill")

@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.lospiotros.tspart.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,7 +38,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SectionTitle(title: String) {
   Text(tr(title).uppercase(), style = MaterialTheme.typography.labelMedium,
-    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 6.dp))
+    color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })   // screen readers can jump between sections
 }
 
 /**

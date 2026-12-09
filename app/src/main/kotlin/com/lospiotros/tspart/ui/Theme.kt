@@ -48,6 +48,37 @@ private val Dark = darkColorScheme(
   outline = Color(0xFF928F87), outlineVariant = Color(0xFF45464D),
 )
 
+/** High contrast: pure black on white (or white on black), strong outlines, no tints. */
+private val LightHigh = lightColorScheme(
+  primary = Color.Black, onPrimary = Color.White,
+  primaryContainer = Color.White, onPrimaryContainer = Color.Black,
+  secondary = Color.Black, onSecondary = Color.White,
+  secondaryContainer = Color(0xFFFFF59D), onSecondaryContainer = Color.Black,
+  tertiary = Color(0xFF9A0007), onTertiary = Color.White,
+  background = Color.White, onBackground = Color.Black,
+  surface = Color.White, onSurface = Color.Black,
+  surfaceVariant = Color.White, onSurfaceVariant = Color.Black,
+  surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+  surfaceContainerHigh = Color(0xFFF0F0F0),
+  outline = Color.Black, outlineVariant = Color.Black,
+  error = Color(0xFF9A0007), errorContainer = Color(0xFFFFE0E0), onErrorContainer = Color.Black,
+)
+
+private val DarkHigh = darkColorScheme(
+  primary = Color.White, onPrimary = Color.Black,
+  primaryContainer = Color.Black, onPrimaryContainer = Color.White,
+  secondary = Color.White, onSecondary = Color.Black,
+  secondaryContainer = Color(0xFF332E00), onSecondaryContainer = Color(0xFFFFF59D),
+  tertiary = Color(0xFFFFB4A2), onTertiary = Color.Black,
+  background = Color.Black, onBackground = Color.White,
+  surface = Color.Black, onSurface = Color.White,
+  surfaceVariant = Color.Black, onSurfaceVariant = Color.White,
+  surfaceContainerLow = Color.Black, surfaceContainer = Color.Black,
+  surfaceContainerHigh = Color(0xFF1A1A1A),
+  outline = Color.White, outlineVariant = Color.White,
+  error = Color(0xFFFF8A80), errorContainer = Color(0xFF3B0000), onErrorContainer = Color.White,
+)
+
 private val Type = Typography().let { t ->
   t.copy(
     headlineMedium = t.headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
@@ -61,6 +92,11 @@ private val Type = Typography().let { t ->
 val Numbers = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
-fun TspTheme(content: @Composable () -> Unit) {
-  MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
+fun TspTheme(highContrast: Boolean = false, content: @Composable () -> Unit) {
+  val dark = isSystemInDarkTheme()
+  val scheme = when {
+    highContrast -> if (dark) DarkHigh else LightHigh
+    else -> if (dark) Dark else Light
+  }
+  MaterialTheme(colorScheme = scheme, typography = Type, content = content)
 }

@@ -1,5 +1,6 @@
 # On every push: the app's Python tests (against the engine commit in gradle.properties),
-# the Kotlin unit tests, and a debug APK kept as a download for 14 days.
+# the Kotlin unit tests, a debug APK and an unsigned App Bundle (.aab, the Google Play format),
+# both kept as downloads for 14 days. The .aab still has to be signed with the upload key.
 name: build
 on: [push, pull_request]
 jobs:
@@ -38,4 +39,11 @@ jobs:
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+      - name: App Bundle (unsigned)
+        run: ./gradlew --no-daemon -PengineDir=engine bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-unsigned-aab
+          path: app/build/outputs/bundle/release/*.aab
           retention-days: 14

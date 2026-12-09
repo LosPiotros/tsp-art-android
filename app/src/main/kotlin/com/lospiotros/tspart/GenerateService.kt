@@ -49,5 +49,25 @@ class GenerateService : Service() {
     fun stop(context: Context) {
       context.stopService(Intent(context, GenerateService::class.java))
     }
+
+    /** A drawing is ready: a short vibration, and a notification when the app is not on screen. */
+    fun finished(context: Context, title: String, text: String, notify: Boolean) {
+      runCatching {
+        val v = if (Build.VERSION.SDK_INT >= 31)
+          context.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+        else @Suppress("DEPRECATION") context.getSystemService(android.os.Vibrator::class.java)
+        v?.vibrate(android.os.VibrationEffect.createOneShot(120, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+      }
+      if (!notify) return
+      val nm = context.getSystemService(NotificationManager::class.java)
+      nm.createNotificationChannel(NotificationChannel(DONE, tr("Drawing ready"), NotificationManager.IMPORTANCE_DEFAULT))
+      val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+      runCatching {
+        nm.notify(2, NotificationCompat.Builder(context, DONE).setSmallIcon(android.R.drawable.ic_menu_edit)
+          .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(open).build())
+      }
+    }
+    private const val DONE = "done"
   }
 }

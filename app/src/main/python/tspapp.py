@@ -337,6 +337,31 @@ def generate(settings_json, progress=None, cancel=None, cache_dir=None):
 
 
 @_reply
+def prep_state():
+    """Cheap: is there a background cut-out, and is it in use (for the style advice)."""
+    return {'has_mask': _S['mask'] is not None, 'cutout': bool(_S['prep'].get('cutout'))}
+
+
+@_reply
+def long_jumps(max_lines=400):
+    """The long straight moves of the last drawing (the engine's own jump rule), as
+    [x0, y0, x1, y1] fractions of the paper, longest first, for a red mark in the preview.
+    Read only: the line and its G-code stay as they are. Colour layers: none (empty list)."""
+    if _S['comp'] is None:
+        return {'lines': []}
+    pl = core_export.place(_S['comp'], _S['settings'])
+    P = np.asarray(pl['P_paper'], float)
+    pw, ph = pl['paper']
+    if len(P) < 3:
+        return {'lines': []}
+    m = np.asarray(core_route.jump_mask(P), bool)
+    idx = np.flatnonzero(m)
+    seg = np.linalg.norm(P[idx + 1] - P[idx], axis=1)
+    idx = idx[np.argsort(-seg)][:max_lines]
+    return {'lines': [[P[i, 0] / pw, P[i, 1] / ph, P[i + 1, 0] / pw, P[i + 1, 1] / ph] for i in idx]}
+
+
+@_reply
 def simulate(cache_dir, max_points=120000):
     """The line exactly as it will be exported, for the plot simulator: a float32 file of
     (x mm, y mm, seconds) per point, paper millimetres, time as the plotter's planner would take."""

@@ -54,9 +54,23 @@ object I18n {
   /** The PC tool's Polish texts (only used while the language is Polish). */
   fun setEngineTexts(m: Map<String, String>) { if (code == "pl") engine = m }
 
+  /**
+   * Everyday words for a few engine terms (the engine keeps its own names; this only changes
+   * what is shown). The technical name stays in the long-press help.
+   */
+  private val PLAIN = mapOf(
+    "Brings out local detail (CLAHE)." to "Brings out small details in flat or dark areas.",
+    "Tone curve" to "Grey to dots",
+    "Gamma (set by hand)" to "By hand (Contrast slider)",
+    "Ink-aware (pen width and dots)" to "Automatic (from pen width)",
+    "White cutoff" to "Paper-white limit",
+  )
+
   fun tr(s: String): String {
-    if (code == "en" || s.isEmpty()) return s
-    return table[s] ?: engine[s] ?: s
+    if (s.isEmpty()) return s
+    val plain = PLAIN[s]
+    if (code == "en") return plain ?: s
+    return plain?.let { table[it] } ?: table[s] ?: engine[s] ?: plain ?: s
   }
 
   private fun load(c: Context, lang: String): Map<String, String> = runCatching {

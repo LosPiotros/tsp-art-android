@@ -24,6 +24,7 @@ and saves it as G-code for your pen plotter: a hanging plotter (polargraph) or a
   your plotter (Send to plotter), then follow the plot live in the simulator
 - SVG export for other plotter software (Inkscape, vpype, AxiDraw)
 - Presets and .tspart projects (the same format as the PC tool)
+- Easy to use: hold any button to see what it does, switch off features you do not need, high-contrast mode, undo, a short tour, and text that fits at any font size
 - Works offline. No account, no ads, no tracking. In 8 languages: English, Chinese, Hindi,
   Spanish, French, Arabic, Portuguese and Polish.
 

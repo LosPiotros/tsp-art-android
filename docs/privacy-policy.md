@@ -24,6 +24,7 @@ changes a plot.
   storage on the phone, are left out of phone backups, and are only sent to that address.
   "Forget" removes them. With an http:// address (usual for CNCjs at home), the login token and the
   drawing travel unencrypted over your own network; use https:// if your CNCjs offers it.
-- **Notifications.** Used only to show progress while a drawing is being made.
+- **Notifications.** Used only to show progress while a drawing is being made, and to say when it is ready if the app is not on screen.
+- **Vibration.** One short buzz when a drawing is ready.
 
 Uninstalling the app deletes everything it stored. Questions: <add your contact here>.

@@ -283,7 +283,13 @@ def _shown_texts():
     later (Stat, Section, SectionTitle, Legend, the edit tools), and the settings' labels."""
     import re
     pats = [r'\btr\(' + _LIT, r'\b(?:Stat|Section|SectionTitle)\(' + _LIT, r'\bLegend\([^,()]+, ' + _LIT,
-            r'^\s+(?:Crop|Subject|Keep|Remove)\(' + _LIT]
+            r'^\s+(?:Crop|Subject|Keep|Remove)\(' + _LIT,
+            # Features... switches: Name("id", "title", "help"
+            r'^\s+[A-Z]\w*\("[a-z_]+", ' + _LIT, r'^\s+[A-Z]\w*\("[a-z_]+", "(?:[^"\\]|\\.)*",\s*' + _LIT,
+            # help per setting ("key" to "text"), menu items Item("label", "help"
+            r'^\s+"[a-z_]+" to ' + _LIT, r'\bItem\(' + _LIT, r'\bItem\("(?:[^"\\]|\\.)*", ' + _LIT,
+            # pen colour chips
+            r'^\s+"([a-z]+)" to 0xFF']
     found = {}
     for root, _, files in os.walk(KOTLIN):
         for f in files:
@@ -292,6 +298,10 @@ def _shown_texts():
                 for p in pats:
                     for m in re.finditer(p, src, re.M):
                         found.setdefault(_unescape(m.group(1)), f)
+    # everyday words shown instead of a few engine terms (I18n.PLAIN)
+    src = open(os.path.join(KOTLIN, 'com', 'lospiotros', 'tspart', 'I18n.kt'), encoding='utf-8').read()
+    for m in re.finditer(r'^\s+"[^"]{3,}" to ' + _LIT, src, re.M):    # not the language names ("en" to ...)
+        found.setdefault(_unescape(m.group(1)), 'I18n.PLAIN')
     for fl in ok(tspapp.fields())['fields']:
         for t in [fl['label'], fl['help']] + [c[1] for c in fl['choices'] or []]:
             found.setdefault(t, 'tspapp.fields')
@@ -331,3 +341,20 @@ def test_every_shown_text_is_translated():
             elif sorted(re.findall(r'%[,.0-9]*[sdf]', t)) != sorted(re.findall(r'%[,.0-9]*[sdf]', got)):
                 problems.append(f'{lang} placeholders differ: {t!r} -> {got!r}')
     assert not problems, f'{len(problems)} problems:\n' + '\n'.join(problems[:60])
+
+
+def test_long_jumps_are_read_only(tmp_path):
+    """Long-jump lines for the red preview mark: fractions of the paper; the G-code is unchanged."""
+    pic = np.full((300, 300), 255, np.uint8)
+    pic[40:110, 40:110] = 20                      # two dark blocks far apart: the line must jump
+    pic[190:260, 190:260] = 20
+    p = tmp_path / 'j.png'; Image.fromarray(pic).save(p)
+    ok(tspapp.open_picture(str(p), str(tmp_path)))
+    ok(tspapp.generate('{"stipples": 1500, "generations": 5}'))
+    before = open(ok(tspapp.export(str(tmp_path), 'a'))['files']['gcode']).read()
+    lines = ok(tspapp.long_jumps())['lines']
+    assert all(len(l) == 4 and all(-0.01 <= v <= 1.01 for v in l) for l in lines)
+    after = open(ok(tspapp.export(str(tmp_path), 'b'))['files']['gcode']).read()
+    assert before == after
+    st = ok(tspapp.prep_state())
+    assert st['has_mask'] is False and st['cutout'] is False
