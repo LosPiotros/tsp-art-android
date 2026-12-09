@@ -32,8 +32,8 @@ and saves it as G-code for your pen plotter: a hanging plotter (polargraph) or a
 
 **Data safety form:** No data collected, no data shared. Network use: only to the user's own CNCjs address, when they tap Send to plotter or turn on Follow the plotter.
 
-**Screenshots:** docs/main-screen-emulator.png, docs/edit-screen-emulator.png,
-docs/sim-screen-emulator.png, docs/plotter-screen-emulator.png, docs/tablet-emulator.png
+**Screenshots:** docs/emulator/main-screen-emulator.png, docs/emulator/edit-screen-emulator.png,
+docs/emulator/sim-screen-emulator.png, docs/emulator/plotter-screen-emulator.png, docs/emulator/tablet-emulator.png
 (retake on a real phone before publishing).
 
 **Feature graphic (1024×500):** docs/store/feature-graphic.png

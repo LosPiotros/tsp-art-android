@@ -4,7 +4,7 @@ Quality numbers (lower is better for both):
   fidelity  how far the dot count per 40x40 block is from what the picture asks for (L1, %)
   evenness  spread of nearest-neighbour distances, after scaling by the local density
             (coefficient of variation; even "blue noise" dots score low)
-Run from the repo root: .venv310/Scripts/python bench/lloyd_quality.py"""
+Run from the repo root: .venv310/Scripts/python dev/bench/lloyd_quality.py"""
 import sys, time, tempfile
 import numpy as np
 sys.path[:0] = ['../polargraph/TSP art tool', 'app/src/main/python']

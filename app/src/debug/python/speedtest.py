@@ -1,4 +1,4 @@
-"""Speed test of the TSP engine on the device. Same synthetic picture as bench/bench.py,
+"""Speed test of the TSP engine on the device. Same synthetic picture as dev/bench/bench.py,
 so phone, emulator and PC numbers can be compared. Read-only: writes no files."""
 import hashlib
 import json

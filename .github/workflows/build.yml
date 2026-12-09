@@ -24,7 +24,7 @@ jobs:
       - name: Python tests
         env:
           TSP_ENGINE: ${{ github.workspace }}/engine
-        run: python -m pytest -q -p no:cacheprovider -W ignore tests
+        run: python -m pytest -q -p no:cacheprovider -W ignore dev/tests
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

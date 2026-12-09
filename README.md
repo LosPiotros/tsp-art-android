@@ -56,4 +56,4 @@ A test APK is on the [releases page](https://github.com/LosPiotros/tsp-art-andro
 
 ## Licence
 
-[MIT](LICENSE). Third-party parts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Sample photo: NASA, public domain.
+[MIT](LICENSE). Third-party parts: [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). Sample photo: NASA, public domain.

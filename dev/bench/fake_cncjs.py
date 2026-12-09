@@ -1,5 +1,5 @@
 """A stand-in for CNCjs to try "Send to plotter" without the real plotter.
-Usage: python bench/fake_cncjs.py PORT SECRET [M28 M29]  (the emulator reaches it at http://10.0.2.2:PORT).
+Usage: python dev/bench/fake_cncjs.py PORT SECRET [M28 M29]  (the emulator reaches it at http://10.0.2.2:PORT).
 It answers GET /api/controllers with an idle plotter and prints what POST /api/gcode receives.
 Without M28 and M29 it reports no GRBL $28/$29, so the app must refuse to send."""
 import base64, hashlib, hmac, http.server, json, sys

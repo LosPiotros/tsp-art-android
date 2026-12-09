@@ -1,12 +1,12 @@
 #!/bin/bash
 # Drive the app on a phone or the emulator by on-screen text, for quick checks (Git Bash).
-#   tools/adb-ui.sh SERIAL dump          list texts and where they are
-#   tools/adb-ui.sh SERIAL tap "Draw"    tap the element with this exact text or description
-#   tools/adb-ui.sh SERIAL shot name     screenshot to name.png
+#   dev/tools/adb-ui.sh SERIAL dump          list texts and where they are
+#   dev/tools/adb-ui.sh SERIAL tap "Draw"    tap the element with this exact text or description
+#   dev/tools/adb-ui.sh SERIAL shot name     screenshot to name.png
 # SERIAL from `adb devices` (emulator-5554, or the phone's serial). Files go to the current folder.
 export PYTHONIOENCODING=utf-8
 export MSYS_NO_PATHCONV=1
-ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"; S=$1; shift
+ADB="$LOCALAPPDATA/Android/Sdk/platform-dev/tools/adb.exe"; S=$1; shift
 dump(){ "$ADB" -s $S shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; "$ADB" -s $S exec-out cat /sdcard/u.xml > u_$S.xml; }
 case $1 in
  dump) dump; python -X utf8 -c "

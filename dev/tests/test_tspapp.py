@@ -1,11 +1,11 @@
-r"""PC test of the app facade on Python 3.10 (run: .venv310\Scripts\python -m pytest tests).
+r"""PC test of the app facade on Python 3.10 (run: .venv310\Scripts\python -m pytest dev/tests).
 Engine path: env TSP_ENGINE or ../polargraph/TSP art tool."""
 import json, os, sys
 import numpy as np
 from PIL import Image
 HERE = os.path.dirname(__file__)
-sys.path[:0] = [os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', 'polargraph', 'TSP art tool')),
-                os.path.join(HERE, '..', 'app', 'src', 'main', 'python')]
+sys.path[:0] = [os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', '..', 'polargraph', 'TSP art tool')),
+                os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'python')]
 import tspapp  # noqa: E402
 
 
@@ -269,7 +269,7 @@ def test_send_to_plotter_only_when_safe(tmp_path):
 
 
 # ------------------------------------------------------------------ Polish texts
-KOTLIN = os.path.join(HERE, '..', 'app', 'src', 'main', 'kotlin')
+KOTLIN = os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'kotlin')
 _LIT = r'"((?:[^"\\]|\\.)*)"'
 
 
@@ -317,7 +317,7 @@ def _shown_texts():
     return {t: f for t, f in found.items() if keep(t)}
 
 
-I18N = os.path.join(HERE, '..', 'app', 'src', 'main', 'assets', 'i18n')
+I18N = os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'assets', 'i18n')
 LANGS = ['zh', 'hi', 'es', 'fr', 'ar', 'pt', 'pl']        # I18n.LANGUAGES without English
 
 
