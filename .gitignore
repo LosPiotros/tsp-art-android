@@ -11,3 +11,20 @@ local.properties
 .cxx/
 .desloppify/
 scorecard.png
+
+# Signing keys and release builds (the key lives outside the repo)
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+
+# Logs, editor and OS files
+*.log
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Working notes kept on disk only
+/docs/HANDOFF.md
+/dev/notes/
