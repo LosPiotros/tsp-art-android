@@ -1,4 +1,4 @@
-package com.lospiotros.tspart
+package com.lospiotros.tspart.data
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

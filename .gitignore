@@ -1,16 +1,22 @@
+# Python
 .venv*/
 __pycache__/
 *.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Gradle, Android Studio, Kotlin
 *.iml
 .gradle/
 .kotlin/
 build/
 /captures
+.externalNativeBuild/
+.cxx/
 local.properties
 .idea/
-.cxx/
-.desloppify/
-scorecard.png
+*.hprof
 
 # Signing keys and release builds (the key lives outside the repo)
 *.jks
@@ -19,12 +25,25 @@ keystore.properties
 *.apk
 *.aab
 
-# Logs, editor and OS files
+# Secrets and local environment
+.env
+.env.*
+
+# Logs, temporary and merge leftovers, editor and OS files
 *.log
+*.tmp
+*.orig
+*.rej
 .vscode/
 Thumbs.db
 .DS_Store
 
-# Working notes kept on disk only
+# Code-health tool output
+.desloppify/
+scorecard.png
+
+# Working notes and checklists kept on disk only
 /docs/HANDOFF.md
 /dev/notes/
+checklist.md
+CHECKLIST.md

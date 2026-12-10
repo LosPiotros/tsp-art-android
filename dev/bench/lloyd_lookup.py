@@ -1,8 +1,10 @@
 """Per-round cost of the nearest-dot lookup in Lloyd stippling, three ways (PC benchmark)."""
-import sys, json, time, tempfile
+import os, sys, time, tempfile
 import numpy as np
-sys.path[:0] = ['../polargraph/TSP art tool', 'app/src/main/python']
-import tspapp, core_export, core_defaults, core_stipple
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', '..', 'polargraph', 'TSP art tool')),
+                os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'python')]
+import tspapp, engine.export, engine.defaults, engine.stipple
 from scipy.spatial import cKDTree
 from scipy import ndimage
 import cv2
@@ -10,12 +12,12 @@ import cv2
 d = tempfile.mkdtemp()
 tspapp.open_picture(sys.argv[1], d)
 captured = {}
-orig = core_stipple.stipple
+orig = engine.stipple.stipple
 def grab(dens, n, iters, *a, **k):
     captured.update(dens=dens, n=n, iters=iters); return orig(dens, n, 2, *a, **k)
-core_export.stipple = grab
-core_export.compute(tspapp._gray(), {**core_defaults.DEFAULTS, 'stipples': 30000})
-core_export.stipple = orig
+engine.export.stipple = grab
+engine.export.compute(tspapp._gray(), {**engine.defaults.DEFAULTS, 'stipples': 30000})
+engine.export.stipple = orig
 dens, n = captured['dens'], captured['n']
 H, W = dens.shape
 print('grid', W, 'x', H, 'pixels with ink', int((dens > 0).sum()), 'dots', n, 'iters', captured['iters'])

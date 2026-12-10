@@ -12,7 +12,7 @@ The app ships these open-source components (the same list is shown in the app un
 | Pillow | 11.0.0 | MIT-CMU (HPND) |
 | Kotlin standard library | 2.5.0 | Apache 2.0 |
 | AndroidX, Jetpack Compose, Material 3 | – | Apache 2.0 |
-| Hershey single-stroke fonts (signature, in the engine's `hershey_data.py`) | – | Hershey font licence (below) |
+| Hershey single-stroke fonts (signature, in the engine's `engine/hershey_data.py`) | – | Hershey font licence (below) |
 
 NumPy and SciPy binaries also contain OpenBLAS (BSD 3-Clause) and parts of LAPACK (BSD).
 

@@ -40,9 +40,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.lospiotros.tspart.Field
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import com.lospiotros.tspart.data.Field
 
 /**
  * Shows one engine setting with the right control. `value` is the engine's or the user's.
@@ -141,7 +141,7 @@ private fun NumberField(f: Field, v: Double, enabled: Boolean, onChange: (Any) -
   var text by remember(f.key, v) { mutableStateOf(trimNumber(v)) }
   val parsed = text.replace(',', '.').toDoubleOrNull()
   val bad = parsed == null || (f.min != null && parsed < f.min) || (f.max != null && parsed > f.max)
-  val apply = { if (!bad && parsed != v) onChange(parsed!!) }
+  val apply = { if (!bad && parsed != null && parsed != v) onChange(parsed) }
   val focus = LocalFocusManager.current
   var focused by remember { mutableStateOf(false) }
   Column(Modifier.padding(vertical = 4.dp)) {

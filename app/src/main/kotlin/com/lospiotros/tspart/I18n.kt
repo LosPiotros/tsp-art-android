@@ -10,7 +10,7 @@ import java.util.Locale
 /**
  * Interface language. The app is written in English; every text goes through tr(), which looks
  * the English text up in assets/i18n/<code>.json ({English: translated}). For Polish the PC
- * tool's own table (i18n.py) fills any gap. A missing translation shows the English text, so
+ * tool's own table (gui/i18n.py, when the build has it) fills any gap. A missing translation shows the English text, so
  * nothing ever breaks. Settings, keys, file names and G-code are never translated.
  *
  * The choice ("auto" = the phone's language) is kept in prefs and can change while the app

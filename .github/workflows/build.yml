@@ -20,7 +20,10 @@ jobs:
         with:
           python-version: '3.10'
       # the same library versions the phone gets from Chaquopy (opencv 4.5.1 has no PC wheel)
-      - run: python -m pip install "numpy==1.23.3" pillow==11.0.0 "opencv-python-headless<4.6" pytest && python -m pip install --no-deps scipy==1.8.1
+      - run: python -m pip install "numpy==1.23.3" pillow==11.0.0 "opencv-python-headless<4.6" pytest ruff && python -m pip install --no-deps scipy==1.8.1
+      # unused or missing names in the app's Python and dev scripts (pyflakes rules only)
+      - name: Python lint
+        run: ruff check --select F --target-version py310 --no-cache app/src/main/python app/src/debug/python dev
       - name: Python tests
         env:
           TSP_ENGINE: ${{ github.workspace }}/engine
@@ -30,6 +33,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
+      # caches Gradle's downloads and build cache between runs
+      - uses: gradle/actions/setup-gradle@v4
       - name: Kotlin tests and debug APK
         run: |
           echo "chaquopy.buildPython=$(which python)" > local.properties

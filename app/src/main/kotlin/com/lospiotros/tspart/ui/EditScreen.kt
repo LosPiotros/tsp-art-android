@@ -54,12 +54,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.lospiotros.tspart.AppViewModel
-import com.lospiotros.tspart.Field
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import com.lospiotros.tspart.Feature
 import org.json.JSONArray
 import org.json.JSONObject
+import com.lospiotros.tspart.data.Feature
+import com.lospiotros.tspart.data.Field
 
 private enum class Tool(val label: String) {
   Crop("Crop"), Subject("Subject"), Keep("Keep"), Remove("Remove");

@@ -4,11 +4,15 @@ Quality numbers (lower is better for both):
   fidelity  how far the dot count per 40x40 block is from what the picture asks for (L1, %)
   evenness  spread of nearest-neighbour distances, after scaling by the local density
             (coefficient of variation; even "blue noise" dots score low)
-Run from the repo root: .venv310/Scripts/python dev/bench/lloyd_quality.py"""
+Run: .venv310/Scripts/python dev/bench/lloyd_quality.py PICTURE [DOTS] (engine: env TSP_ENGINE
+or ../polargraph/TSP art tool next to this repo)"""
 import sys, time, tempfile
 import numpy as np
-sys.path[:0] = ['../polargraph/TSP art tool', 'app/src/main/python']
-import tspapp, core_export, core_defaults, core_stipple
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', '..', 'polargraph', 'TSP art tool')),
+                os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'python')]
+import tspapp, engine.export, engine.defaults, engine.stipple
 from PIL import Image
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
@@ -26,12 +30,12 @@ def get_density():
     def grab(dens, n, iters, *a, **k):
         cap.update(dens=dens, n=n, iters=iters)
         raise StopIteration
-    core_export.stipple = grab
+    engine.export.stipple = grab
     try:
-        core_export.compute(tspapp._gray(), {**core_defaults.DEFAULTS, 'stipples': DOTS})
+        engine.export.compute(tspapp._gray(), {**engine.defaults.DEFAULTS, 'stipples': DOTS})
     except StopIteration:
         pass
-    core_export.stipple = core_stipple.stipple
+    engine.export.stipple = engine.stipple.stipple
     return cap['dens'], cap['n'], cap['iters']
 
 
@@ -141,9 +145,9 @@ def quality(dens, pts):
 if __name__ == '__main__':
     dens, n, iters = get_density()
     print(f'grid {dens.shape[1]}x{dens.shape[0]}, {n} dots, {iters} rounds, {WORKERS} threads')
-    c = int(round(iters * core_defaults.COARSE_SHARE))
+    today = engine.stipple._stages(dens.shape[0], dens.shape[1], iters, None)   # the engine's own plan
     variants = {
-        'today (kd, 1/2 then full)': ([(2, c), (1, iters - c)], lookup_kd),
+        'today (kd, engine stages)': (today, lookup_kd),
         'kd 1/4 1/2 2/3 full 25/12/8/5': ([(4, 25), (2, 12), (1.5, 8), (1, 5)], lookup_kd),
     }
     for name, (sch, lk) in variants.items():

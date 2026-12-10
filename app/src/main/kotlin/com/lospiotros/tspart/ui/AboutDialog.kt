@@ -37,6 +37,7 @@ fun AboutDialog(onClose: () -> Unit) {
     text = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         Text(tr("One photo, one continuous line, for your pen plotter."), style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Drawing engine:") + " " + BuildConfig.ENGINE_COMMIT.take(7), style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp))
         Text(tr("Privacy"), style = MaterialTheme.typography.titleSmall)
         Text(tr("Nothing leaves your phone unless you send it: no account, no ads, no tracking. The app only goes online to reach your own plotter (CNCjs) when you use Send to plotter or Follow the plotter. Photos, drawings and settings stay in the app."),

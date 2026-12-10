@@ -30,7 +30,9 @@ and saves it as G-code for your pen plotter: a hanging plotter (polargraph) or a
 
 **Category:** Art & Design   **Contains ads:** No   **In-app purchases:** No
 
-**Data safety form:** No data collected, no data shared. Network use: only to the user's own CNCjs address, when they tap Send to plotter or turn on Follow the plotter.
+**Data safety form:** No data collected, no data shared. Network use: only to the user's own CNCjs address, when they tap Send to plotter or turn on Follow the plotter, and on the local network when they tap Find CNCjs on my network. The CNCjs secret is stored encrypted on the phone ("Data is encrypted in transit": no, http:// is allowed on the home network only).
+
+**Foreground service declaration (Play Console):** type media processing (Android 15+) / data sync (older): keeps a minutes-long Generate running when the user switches apps; started only by the user's Generate tap, stopped when the drawing is done or cancelled.
 
 **Screenshots:** docs/emulator/main-screen-emulator.png, docs/emulator/edit-screen-emulator.png,
 docs/emulator/sim-screen-emulator.png, docs/emulator/plotter-screen-emulator.png, docs/emulator/tablet-emulator.png

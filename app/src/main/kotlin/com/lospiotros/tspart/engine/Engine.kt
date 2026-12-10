@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.lospiotros.tspart.system.CrashLog
 
 /** Cancel flag the engine reads with cancel.is_set() (Python name, so no Kotlin style). */
 class CancelToken {
@@ -81,6 +82,11 @@ class Engine(private val context: Context) {
     call("export", outDir, name, settings?.toString())
 
   suspend fun exportSvg(outDir: String, name: String = "") = call("export_svg", outDir, name, null)
+  /** Free the placed dot sets the engine keeps for speed (Android is short of memory). */
+  suspend fun clearCaches() = call("clear_caches")
+  /** The dots of the last drawing, kept next to its project so a restyle skips placing them. */
+  suspend fun saveDots(path: String) = call("save_dots", path)
+  suspend fun loadDots(path: String) = call("load_dots", path)
 
   private fun cacheDir() = context.cacheDir.absolutePath
 
@@ -98,7 +104,10 @@ class Engine(private val context: Context) {
     when (json.optString("status")) {
       "ok" -> EngineResult.Ok(json)
       "cancelled" -> EngineResult.Cancelled
-      else -> EngineResult.Error(json.optString("message", "Unknown engine error"))
+      else -> {
+        json.optString("trace").takeIf { it.isNotEmpty() }?.let(CrashLog::noteEngineError)
+        EngineResult.Error(json.optString("message", "Unknown engine error"))
+      }
     }
   }
 }

@@ -1,11 +1,11 @@
-package com.lospiotros.tspart
+package com.lospiotros.tspart.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import org.json.JSONObject
 import java.io.File
 
-/** One line style as the style picker shows it (from tspapp.styles / core_fields.styles). */
+/** One line style as the style picker shows it (from tspapp.styles / engine.fields.styles). */
 data class StyleInfo(val key: String, val name: String, val description: String, val group: String, val groupTitle: String) {
   companion object {
     fun from(o: JSONObject) = StyleInfo(o.getString("key"), o.getString("name"), o.optString("description"),

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: back up settings and presets, but never the plotter address and secret. -->
+<!-- Android 11 and older: back up settings and presets only. Never the plotter address and
+     secret, and never photos or drawings (history, the last drawing, error logs): they stay
+     on the phone, as the About screen promises. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="cnc.xml" />
+    <exclude domain="file" path="history" />
+    <exclude domain="file" path="last.tspart" />
+    <exclude domain="file" path="last.dots.npz" />
+    <exclude domain="file" path="crash.txt" />
+    <exclude domain="file" path="engine-error.txt" />
 </full-backup-content>

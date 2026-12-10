@@ -1,4 +1,4 @@
-package com.lospiotros.tspart
+package com.lospiotros.tspart.system
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +11,9 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.lospiotros.tspart.MainActivity
+import com.lospiotros.tspart.R
+import com.lospiotros.tspart.tr
 
 /**
  * Keeps the app process alive while a drawing is generated, so Android does not stop a
@@ -27,13 +30,22 @@ class GenerateService : Service() {
     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
     val n = NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(android.R.drawable.ic_menu_edit)
+      .setSmallIcon(R.drawable.ic_notification)
       .setContentTitle(intent?.getStringExtra(EXTRA_TITLE) ?: tr("Generating the drawing"))
       .setContentText(intent?.getStringExtra(EXTRA_TEXT) ?: tr("Placing dots and finding the line"))
       .setOngoing(true).setContentIntent(open).build()
-    ServiceCompat.startForeground(this, 1, n,
-      if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+    ServiceCompat.startForeground(this, 1, n, when {
+      Build.VERSION.SDK_INT >= 35 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+      Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+      else -> 0
+    })
     return START_NOT_STICKY
+  }
+
+  /** Android 15+ ends a long-running foreground service after its daily time; the service must
+   *  stop within seconds or the app is stopped. Generate goes on as long as Android lets it. */
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    stopSelf()
   }
 
   companion object {
@@ -64,7 +76,7 @@ class GenerateService : Service() {
       val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
       runCatching {
-        nm.notify(2, NotificationCompat.Builder(context, DONE).setSmallIcon(android.R.drawable.ic_menu_edit)
+        nm.notify(2, NotificationCompat.Builder(context, DONE).setSmallIcon(R.drawable.ic_notification)
           .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(open).build())
       }
     }

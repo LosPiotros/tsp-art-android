@@ -55,6 +55,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.max
 import kotlin.math.min
+import com.lospiotros.tspart.data.Feature
 
 /** The exported line: x, y (paper mm), t (s) per point, plus the chunked paths for drawing. */
 class SimData(val x: FloatArray, val y: FloatArray, val t: FloatArray, val paperW: Float, val paperH: Float,
@@ -190,7 +191,7 @@ fun SimScreen(vm: AppViewModel, onClose: () -> Unit) {
             }
           }
         }
-        if (vm.link.isSet && vm.ui.shown(com.lospiotros.tspart.Feature.Cncjs)) {
+        if (vm.link.isSet && vm.ui.shown(Feature.Cncjs)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             WithHelp(tr("Reads how far the plotter is from CNCjs every few seconds and moves the pen here to the same place. It never controls the plotter.")) {
               Text(tr("Follow the plotter"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

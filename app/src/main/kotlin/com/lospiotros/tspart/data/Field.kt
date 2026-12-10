@@ -1,6 +1,7 @@
-package com.lospiotros.tspart
+package com.lospiotros.tspart.data
 
 import org.json.JSONObject
+import com.lospiotros.tspart.tr
 
 /** How one engine setting is shown. Comes from tspapp.fields(); never holds a value or default. */
 data class Field(

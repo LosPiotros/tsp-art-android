@@ -40,10 +40,10 @@ def peak_rss_mb():
 
 def face_check():
     import cv2
-    import core_image
+    from engine import image
     folder = getattr(getattr(cv2, 'data', None), 'haarcascades', '')
     xml = os.path.join(folder, 'haarcascade_frontalface_default.xml') if folder else ''
-    status = core_image.face_detector_status() or 'ok'
+    status = image.face_detector_status() or 'ok'
     loaded = False
     if xml and os.path.isfile(xml):
         loaded = not cv2.CascadeClassifier(xml).empty()
@@ -56,8 +56,7 @@ def run(dots, progress=None):
     onProgress(double, String), or None. Returns a JSON string."""
     import cv2
     import scipy
-    import core_export
-    import core_route
+    from engine import export, route
 
     times = {}
 
@@ -72,9 +71,9 @@ def run(dots, progress=None):
         setattr(mod, name, w)
         return f
 
-    originals = [(core_export, 'stipple', wrap(core_export, 'stipple', 'stipple_s')),
-                 (core_export, 'tsp_path', wrap(core_export, 'tsp_path', 'route_s')),
-                 (core_route, 'greedy_order', wrap(core_route, 'greedy_order', 'greedy_start_s'))]
+    originals = [(export, 'stipple', wrap(export, 'stipple', 'stipple_s')),
+                 (export, 'tsp_path', wrap(export, 'tsp_path', 'route_s')),
+                 (route, 'greedy_order', wrap(route, 'greedy_order', 'greedy_start_s'))]
 
     def report(f, text):
         if progress is not None:
@@ -85,8 +84,9 @@ def run(dots, progress=None):
         t = time.perf_counter()
         im = synthetic_picture()
         times['picture_s'] = time.perf_counter() - t
+        export.clear_dots_cache()      # compute() reuses placed dots: time a real placement
         t0 = time.perf_counter()
-        r = core_export.compute(im, {'stipples': int(dots)}, progress=report)
+        r = export.compute(im, {'stipples': int(dots)}, progress=report)
         total = time.perf_counter() - t0
     finally:
         for mod, name, f in originals:
@@ -115,23 +115,24 @@ def run(dots, progress=None):
 def dump(dots, out_path):
     """Same run as run(), but saves the three stages to an .npz for a PC <-> device comparison:
     dens (tone map), pts (dots before routing), path (final line). Returns out_path."""
-    import core_export
+    from engine import export
     keep = {}
     originals = {}
     for name in ('density', 'stipple'):
-        f = getattr(core_export, name)
+        f = getattr(export, name)
         originals[name] = f
 
         def w(*a, _f=f, _n=name, **k):
             r = _f(*a, **k)
             keep.setdefault(_n, r)   # first call only
             return r
-        setattr(core_export, name, w)
+        setattr(export, name, w)
+    export.clear_dots_cache()          # a cached dot set would skip stipple()
     try:
-        r = core_export.compute(synthetic_picture(), {'stipples': int(dots)})
+        r = export.compute(synthetic_picture(), {'stipples': int(dots)})
     finally:
         for name, f in originals.items():
-            setattr(core_export, name, f)
+            setattr(export, name, f)
     np.savez_compressed(out_path, dens=np.asarray(keep['density'], np.float64),
                         pts=np.asarray(keep['stipple'], np.float64),
                         path=np.asarray(r['path_px'], np.float64))

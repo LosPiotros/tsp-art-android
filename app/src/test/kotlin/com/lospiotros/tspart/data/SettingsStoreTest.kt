@@ -1,4 +1,4 @@
-package com.lospiotros.tspart
+package com.lospiotros.tspart.data
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

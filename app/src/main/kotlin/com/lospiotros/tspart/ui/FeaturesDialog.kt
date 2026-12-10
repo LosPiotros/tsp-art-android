@@ -26,9 +26,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.dp
-import com.lospiotros.tspart.Feature
-import com.lospiotros.tspart.UiPrefs
 import com.lospiotros.tspart.tr
+import com.lospiotros.tspart.data.Feature
+import com.lospiotros.tspart.data.UiPrefs
 
 /**
  * Features...: switch parts of the app off so the screens stay simple. Only hides things;

@@ -36,8 +36,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.lospiotros.tspart.AppViewModel
-import com.lospiotros.tspart.StyleInfo
 import com.lospiotros.tspart.tr
+import com.lospiotros.tspart.data.StyleInfo
 
 /**
  * The line styles as cards with a small preview of the user's own photo, grouped by kind,

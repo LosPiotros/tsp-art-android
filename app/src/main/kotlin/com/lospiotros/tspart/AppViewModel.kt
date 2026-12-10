@@ -3,8 +3,6 @@ package com.lospiotros.tspart
 import android.app.Application
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,8 +23,17 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-
-private const val TAG = "TSPApp"
+import com.lospiotros.tspart.data.Documents
+import com.lospiotros.tspart.data.Field
+import com.lospiotros.tspart.data.History
+import com.lospiotros.tspart.data.HistoryEntry
+import com.lospiotros.tspart.data.SettingsStore
+import com.lospiotros.tspart.data.StyleInfo
+import com.lospiotros.tspart.data.UiPrefs
+import com.lospiotros.tspart.plotter.PlotterFinder
+import com.lospiotros.tspart.plotter.PlotterLink
+import com.lospiotros.tspart.system.CrashLog
+import com.lospiotros.tspart.system.GenerateService
 
 /**
  * Screen state and the steps of making a drawing: open, edit, preview, generate, export,
@@ -104,7 +111,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     status = tr("Language:") + " " + (I18n.LANGUAGES[I18n.code] ?: I18n.code)
   }
 
-  /** Polish also uses the PC tool's own translations (i18n.py) for the settings' names. */
+  /** Polish also uses the PC tool's own translations (gui/i18n.py) for the settings' names. */
   private suspend fun loadEngineTexts() {
     if (I18n.code != "pl") return
     (engine.translations("pl") as? EngineResult.Ok)?.data?.optJSONObject("texts")?.let { t ->
@@ -171,6 +178,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   fun checkPlotter() = viewModelScope.launch { link.check() }
+
+  /** A setup link from a QR code (tspart://cncjs?url=...&secret=...), waiting for the user to
+   *  say yes: any app can open such a link, so it is never saved without asking. */
+  var plotterSetup by mutableStateOf<Pair<String, String>?>(null); private set
+  fun offerPlotterSetup(uri: Uri) { plotterSetup = PlotterLink.parseSetup(uri) }
+  fun dropPlotterSetup() { plotterSetup = null }
+  fun acceptPlotterSetup() {
+    val (url, secret) = plotterSetup ?: return
+    plotterSetup = null
+    link.set(url, secret)
+    checkPlotter()
+  }
+
+  /** CNCjs addresses found on this network (empty until a search found some). */
+  var foundPlotters by mutableStateOf(listOf<String>()); private set
+  var findingPlotters by mutableStateOf(false); private set
+  fun findPlotters() = viewModelScope.launch {
+    if (findingPlotters) return@launch
+    findingPlotters = true
+    foundPlotters = try { PlotterFinder.find(app) } finally { findingPlotters = false }
+    if (foundPlotters.isEmpty()) link.note(tr("No CNCjs found on this network. Type its address instead."))
+  }
 
   /** Machine profiles for "My plotter" (key, name, description), from the engine. */
   var profiles by mutableStateOf(listOf<Triple<String, String, String>>()); private set
@@ -343,10 +372,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   private suspend fun remember(info: JSONObject) {
     val dir = withContext(Dispatchers.IO) { historyStore.newDir() }
-    if (engine.saveProject(File(dir, "drawing.tspart").absolutePath, settings()) !is EngineResult.Ok) {
+    val project = File(dir, "drawing.tspart")
+    if (engine.saveProject(project.absolutePath, settings()) !is EngineResult.Ok) {
       withContext(Dispatchers.IO) { dir.deleteRecursively() }
       return
     }
+    engine.saveDots(dotsOf(project).absolutePath)
     val png = preview?.substringBefore('?')?.let(::File)
     withContext(Dispatchers.IO) {
       historyStore.finish(dir, png, pictureName, styles.firstOrNull { it.key == styleKey }?.name ?: styleKey, info.optInt("stipples"), info.optInt("estimated_plot_min"))
@@ -402,17 +433,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   // ---- Pictures and .tspart projects
+  private val docs = Documents(app.contentResolver)
   private val lastProject get() = File(app.filesDir, "last.tspart")
 
   /** Copy the picked picture into the app (Python can't read content:// addresses) and open it. */
   fun open(uri: Uri) = viewModelScope.launch {
     status = tr("Opening the picture...")
-    pictureName = withContext(Dispatchers.IO) { runCatching { displayName(uri) }.getOrNull() } ?: "drawing"
+    pictureName = withContext(Dispatchers.IO) { runCatching { docs.displayName(uri) }.getOrNull() } ?: "drawing"
     // named after the picture, so a saved project (and its G-code) keeps that name
     val dir = File(app.cacheDir, "picked")
     val file = File(dir, pictureName.replace(Regex("[^A-Za-z0-9 ._-]"), "_").take(60).ifBlank { "drawing" })
     withContext(Dispatchers.IO) { dir.deleteRecursively(); dir.mkdirs() }
-    if (!copyIn(uri, file)) { status = tr("Could not open the file."); return@launch }
+    if (!docs.copyIn(uri, file)) { status = tr("Could not open the file."); return@launch }
     openFile(file)
   }
 
@@ -435,7 +467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   fun saveProject(uri: Uri) = viewModelScope.launch {
     val tmp = File(app.cacheDir, "save.tspart")
     when (val r = engine.saveProject(tmp.absolutePath, settings())) {
-      is EngineResult.Ok -> status = if (copyOut(tmp, uri)) tr("Project saved.") else tr("Could not save the file there.")
+      is EngineResult.Ok -> status = if (docs.copyOut(tmp, uri)) tr("Project saved.") else tr("Could not save the file there.")
       is EngineResult.Error -> status = r.message
       EngineResult.Cancelled -> Unit
     }
@@ -443,7 +475,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
   fun openProject(uri: Uri) = viewModelScope.launch {
     val f = File(app.cacheDir, "open.tspart")
-    if (!copyIn(uri, f)) { status = tr("Could not open the file."); return@launch }
+    if (!docs.copyIn(uri, f)) { status = tr("Could not open the file."); return@launch }
     openProjectFile(f, quiet = false)
   }
 
@@ -451,6 +483,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   private suspend fun openProjectFile(f: File, quiet: Boolean) {
     when (val r = engine.openProject(f.absolutePath)) {
       is EngineResult.Ok -> {
+        val dots = dotsOf(f)
+        if (withContext(Dispatchers.IO) { dots.isFile }) engine.loadDots(dots.absolutePath)
         val d = r.data
         pictureName = d.getString("name").takeUnless { it.isBlank() || it.all(Char::isDigit) } ?: "drawing"
         picture = d.getString("display_png")
@@ -474,33 +508,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
   /** Keep the current drawing for the next start (called when the app goes to the background). */
   fun autosave() {
     if (picture == null || busy) return
-    viewModelScope.launch { engine.saveProject(lastProject.absolutePath, settings()) }
+    viewModelScope.launch {
+      if (engine.saveProject(lastProject.absolutePath, settings()) is EngineResult.Ok)
+        engine.saveDots(dotsOf(lastProject).absolutePath)
+    }
   }
+
+  /** The placed dots kept beside a saved project (drawing.tspart -> drawing.dots.npz). */
+  private fun dotsOf(project: File) = File(project.parentFile, project.nameWithoutExtension + ".dots.npz")
+
+  /** Android is short of memory: drop the dot sets the engine keeps for a faster restyle. */
+  fun trimMemory() { viewModelScope.launch { engine.clearCaches() } }
 
   private fun clearDrawing() {
     preview = null; info = null; sim = null; jumps = null; photoOnPaper = null; advice = emptyList(); adviceFor = ""
     prep = JSONObject(); editView = null; hasMask = false
-  }
-
-  private fun displayName(uri: Uri): String? =
-    app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-      ?.use { c -> if (c.moveToFirst()) c.getString(0)?.substringBeforeLast('.') else null }
-      // the photo picker hides real file names and reports only a number
-      ?.takeUnless { it.isBlank() || it.all(Char::isDigit) }
-
-  /** Copy a picked document into the app. False when it can't be read (not downloaded, no access...). */
-  private suspend fun copyIn(uri: Uri, to: File): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-      val input = app.contentResolver.openInputStream(uri) ?: error("no stream")
-      input.use { i -> to.outputStream().use { i.copyTo(it) } }
-    }.onFailure { Log.w(TAG, "copy in failed: $uri", it) }.isSuccess
-  }
-
-  private suspend fun copyOut(from: File, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-      val out = app.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
-      out.use { o -> from.inputStream().use { it.copyTo(o) } }
-    }.onFailure { Log.w(TAG, "copy out failed: $uri", it) }.isSuccess
   }
 
   // ---- Preview and the full drawing
@@ -565,11 +587,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     when (r) {
       is EngineResult.Ok -> {
-        info = r.data.getJSONObject("info")
+        val i = r.data.getJSONObject("info")
+        info = i
         r.data.optString("png").takeIf { it.isNotEmpty() }?.let { preview = stamped(it) }
         val secs = (System.currentTimeMillis() - t) / 1000.0
         status = tr("Done in %.0f s.").format(secs)
-        val i = info!!
         ui.learn(i.optInt("stipples"), i.optInt("estimated_plot_min"), secs / maxOf(1, pens.size))
         GenerateService.finished(app, tr("Your drawing is ready"),
           tr("About %d min to plot.").format(i.optInt("estimated_plot_min")), notify = !onScreen)

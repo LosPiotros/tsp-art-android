@@ -8,6 +8,14 @@ sys.path[:0] = [os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', '..'
                 os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'python')]
 import tspapp  # noqa: E402
 
+# gui/i18n.py (the PC tool's Polish texts) is kept out of the engine's git, so a fresh checkout
+# (CI) has none: the app then uses its own assets/i18n tables alone.
+try:
+    from gui.i18n import PL as _ENGINE_PL  # noqa: E402,F401
+    HAS_ENGINE_PL = True
+except ImportError:
+    HAS_ENGINE_PL = False
+
 
 def ok(r):
     d = json.loads(r)
@@ -188,9 +196,12 @@ def test_live_dots_styles_advice_and_previews(tmp_path):
 
 
 def test_translations():
-    d = ok(tspapp.translations('pl'))
-    assert len(d['texts']) > 100 and all(isinstance(v, str) for v in d['texts'].values())
     assert ok(tspapp.translations('en'))['texts'] == {}
+    d = ok(tspapp.translations('pl'))
+    if not HAS_ENGINE_PL:
+        assert d['texts'] == {}          # no table: no translation, no error
+        return
+    assert len(d['texts']) > 100 and all(isinstance(v, str) for v in d['texts'].values())
 
 
 def _fake_cncjs(status, secret='s3cret'):
@@ -308,10 +319,10 @@ def _shown_texts():
     for st in ok(tspapp.styles())['styles']:          # the style cards
         for t in (st['name'], st['description'], st['group_title']):
             found.setdefault(t, 'tspapp.styles')
-    import core_advice                                 # the reasons on the recommended card
-    for rules in core_advice.RULES.values():
+    from engine import advice                          # the reasons on the recommended card
+    for rules in advice.RULES.values():
         for _, reason in rules:
-            found.setdefault(reason, 'core_advice.RULES')
+            found.setdefault(reason, 'engine.advice.RULES')
     import re
     keep = lambda t: any(c.isalpha() for c in t) and not re.fullmatch(r'[A-Z]\d+', t)   # A4 stays A4
     return {t: f for t, f in found.items() if keep(t)}
@@ -358,3 +369,29 @@ def test_long_jumps_are_read_only(tmp_path):
     assert before == after
     st = ok(tspapp.prep_state())
     assert st['has_mask'] is False and st['cutout'] is False
+
+
+def test_shipped_engine_is_phone_safe():
+    """What the build copies into the app (engine/, styles/, gui/__init__.py and gui/i18n.py, see
+    syncEngine in app/build.gradle.kts) imports no desktop window code: Android has no tkinter,
+    and the rest of gui/ is not copied."""
+    import ast
+    eng = os.environ.get('TSP_ENGINE', os.path.join(HERE, '..', '..', '..', 'polargraph', 'TSP art tool'))
+    files = [os.path.join(eng, 'gui', '__init__.py'), os.path.join(eng, 'gui', 'i18n.py')]
+    for top in ('engine', 'styles'):
+        for root, _, names in os.walk(os.path.join(eng, top)):
+            files += [os.path.join(root, n) for n in names if n.endswith('.py')]
+    shipped_gui = {'gui', 'gui.i18n'}
+    problems = []
+    for path in files:
+        if not os.path.isfile(path):          # gui/i18n.py is not in the engine's git
+            continue
+        tree = ast.parse(open(path, encoding='utf-8').read())
+        for node in ast.walk(tree):
+            mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module or ''] if isinstance(node, ast.ImportFrom) else []
+            for m in mods:
+                if m.split('.')[0] in ('tkinter', 'tsp_gui', 'tsp_core') or \
+                        (m.split('.')[0] == 'gui' and m not in shipped_gui):
+                    problems.append(f'{os.path.relpath(path, eng)}: imports {m}')
+    assert not problems, '\n'.join(problems)

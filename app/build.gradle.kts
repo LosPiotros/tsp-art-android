@@ -12,21 +12,26 @@ val localProps = Properties().apply {
 }
 
 // The engine is the desktop TSP tool's Python code. It is never copied by hand: this task
-// copies only the engine modules at build time (no tests, no desktop window, no exe builds).
+// copies only the engine packages at build time (no tests, no desktop window, no exe builds):
+// engine/, styles/, and from gui/ only the package marker and the Polish texts (gui/i18n.py is
+// kept out of the engine's git; without it Polish uses the app's own table alone). Not the face
+// model in engine/models: it needs OpenCV 5, and the phone's OpenCV 4.5.1 uses its built-in
+// face finder instead.
 val engineDir = rootProject.file(providers.gradleProperty("engineDir").get())
+val engineHead = providers.exec {
+  commandLine("git", "-C", engineDir.absolutePath, "rev-parse", "HEAD")
+  isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim() }
 val syncEngine = tasks.register<Sync>("syncEngine") {
   from(engineDir) {
-    include("*.py", "styles/**/*.py")
-    exclude("tsp_gui.py", "win_drop.py", "ui_prefs.py", "**/__pycache__/**")
+    include("engine/**", "styles/**", "gui/__init__.py", "gui/i18n.py")
+    exclude("**/__pycache__/**", "**/*.pyc", "engine/models/**")
   }
   into(layout.buildDirectory.dir("engine"))
   val wanted = providers.gradleProperty("engineCommit").orNull
-  val actual = providers.exec {
-    commandLine("git", "-C", engineDir.absolutePath, "rev-parse", "HEAD")
-    isIgnoreExitValue = true
-  }.standardOutput.asText.map { it.trim() }
+  val actual = engineHead
   doFirst {
-    check(engineDir.resolve("core_export.py").isFile) {
+    check(engineDir.resolve("engine/export.py").isFile) {
       "Engine not found at $engineDir (set engineDir in gradle.properties)"
     }
     val head = runCatching { actual.get() }.getOrDefault("")
@@ -58,8 +63,13 @@ android {
     applicationId = "com.lospiotros.tspart"
     minSdk = 26
     targetSdk = 37
-    versionCode = 4
-    versionName = "0.5"
+    versionCode = 5
+    versionName = "0.6"
+    // the engine commit this build bundles, for About and error reports
+    val engine = runCatching { engineHead.get() }.getOrDefault("").ifBlank {
+      providers.gradleProperty("engineCommit").orNull ?: "unknown"
+    }
+    buildConfigField("String", "ENGINE_COMMIT", "\"$engine\"")
     ndk {
       // arm64-v8a = phones; x86_64 = the emulator on this PC (debug builds only)
       abiFilters += if (releaseBuild && !emulatorRelease && !bundleBuild) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")

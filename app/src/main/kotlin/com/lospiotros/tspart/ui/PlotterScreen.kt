@@ -52,10 +52,10 @@ import com.lospiotros.tspart.AppViewModel
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
-import com.lospiotros.tspart.Feature
 import org.json.JSONArray
 import kotlin.math.max
 import kotlin.math.min
+import com.lospiotros.tspart.data.Feature
 
 /** "My plotter": the machine values the safety check uses, with a to-scale sketch of the board. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -193,8 +193,10 @@ private fun JSONArray.toDoubles() = List(length()) { getDouble(it) }
 /** Where to send drawings: CNCjs on the plotter's Pi. Typed in by the user, kept on the phone. */
 @Composable
 private fun LinkCard(vm: AppViewModel) {
-  var url by rememberSaveable { mutableStateOf(vm.link.url) }
-  var secret by rememberSaveable { mutableStateOf(vm.link.secret) }
+  // keyed on the saved values, so a setup scanned from a QR code shows at once
+  var url by rememberSaveable(vm.link.url) { mutableStateOf(vm.link.url) }
+  // the secret is never put in the saved screen state (Android may write that to disk)
+  var secret by remember(vm.link.secret) { mutableStateOf(vm.link.secret) }
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       SectionTitle("Send to plotter (CNCjs)")
@@ -212,6 +214,13 @@ private fun LinkCard(vm: AppViewModel) {
           enabled = !vm.link.busy && url.isNotBlank() && secret.isNotBlank()) { Text(tr("Save and check")) }
         TextButton(onClick = { url = ""; secret = ""; vm.link.set("", "") }) { Text(tr("Forget")) }
       }
+      TextButton(onClick = { vm.findPlotters() }, enabled = !vm.findingPlotters) {
+        Text(if (vm.findingPlotters) tr("Searching...") else tr("Find CNCjs on my network"))
+      }
+      for (found in vm.foundPlotters) {
+        TextButton(onClick = { url = found }) { Text(tr("Use") + " " + found) }
+      }
+      Hint(tr("Or scan a QR code with the phone's camera: make one on the plotter's computer from tspart://cncjs?url=ADDRESS&secret=SECRET."))
       if (vm.link.status.isNotEmpty()) Text(vm.link.status, style = MaterialTheme.typography.bodyMedium)
     }
   }

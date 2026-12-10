@@ -3,7 +3,7 @@ import sys, time, tracemalloc
 sys.path.insert(0, sys.argv[1])
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-import core_export, core_route, core_stipple
+import engine.export, engine.route, engine.stipple
 
 n = int(sys.argv[2])
 # synthetic 'portrait': dark blob, gradient background, some texture (deterministic)
@@ -25,12 +25,12 @@ def wrap(mod, name, key):
     def w(*a, **k):
         t = time.perf_counter(); r = f(*a, **k); times[key] = times.get(key, 0) + time.perf_counter() - t; return r
     setattr(mod, name, w)
-wrap(core_export, 'stipple', 'stipple')
-wrap(core_export, 'tsp_path', 'route (greedy+2opt+oropt)')
-wrap(core_route, 'greedy_order', '  of which greedy start')
+wrap(engine.export, 'stipple', 'stipple')
+wrap(engine.export, 'tsp_path', 'route (greedy+2opt+oropt)')
+wrap(engine.route, 'greedy_order', '  of which greedy start')
 if len(sys.argv) > 3: tracemalloc.start()
 t0 = time.perf_counter()
-r = core_export.compute(im, {'stipples': n})
+r = engine.export.compute(im, {'stipples': n})
 total = time.perf_counter() - t0
 peak = tracemalloc.get_traced_memory()[1] / 2**20
 print(f'dots={n} working={r["W"]}x{r["H"]} points={len(r["path_px"])} total={total:.1f}s peak_traced={peak:.0f}MB')

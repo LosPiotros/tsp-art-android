@@ -30,10 +30,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lospiotros.tspart.AppViewModel
-import com.lospiotros.tspart.HistoryEntry
 import com.lospiotros.tspart.tr
 import java.text.DateFormat
 import java.util.Date
+import com.lospiotros.tspart.data.HistoryEntry
 
 /** The last drawings made, as thumbnails: tap one to get it back (photo, settings and all). */
 @Composable
