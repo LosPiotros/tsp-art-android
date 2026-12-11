@@ -32,7 +32,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # only platform-tools: its default list asks for 'tools', which the runner's
+      # command-line tools 16 no longer have (sdkmanager fails)
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       # caches Gradle's downloads and build cache between runs
       - uses: gradle/actions/setup-gradle@v4
       - name: Kotlin tests and debug APK
