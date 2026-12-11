@@ -10,7 +10,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import com.lospiotros.tspart.MainActivity
 import com.lospiotros.tspart.R
 import com.lospiotros.tspart.tr
@@ -34,11 +33,13 @@ class GenerateService : Service() {
       .setContentTitle(intent?.getStringExtra(EXTRA_TITLE) ?: tr("Generating the drawing"))
       .setContentText(intent?.getStringExtra(EXTRA_TEXT) ?: tr("Placing dots and finding the line"))
       .setOngoing(true).setContentIntent(open).build()
-    ServiceCompat.startForeground(this, 1, n, when {
-      Build.VERSION.SDK_INT >= 35 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-      Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-      else -> 0
-    })
+    // Service.startForeground directly: ServiceCompat drops types newer than Android 14, and
+    // Android 16 refuses a service started with no type (found on the emulator, 0.6).
+    when {
+      Build.VERSION.SDK_INT >= 35 -> startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+      Build.VERSION.SDK_INT >= 29 -> startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+      else -> startForeground(1, n)
+    }
     return START_NOT_STICKY
   }
 
